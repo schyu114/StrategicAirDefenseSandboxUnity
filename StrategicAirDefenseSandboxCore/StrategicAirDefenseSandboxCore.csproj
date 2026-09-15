@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseSystemDrawing>true</UseSystemDrawing>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>StrategicAirDefenseSandboxCore</AssemblyName>
+    <RootNamespace>StrategicAirDefenseSandbox</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="CompilerCompatibility.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\Model.cs" Link="Model.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\DataCatalog.cs" Link="DataCatalog.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\NatoSymbology.cs" Link="NatoSymbology.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\SaveState.cs" Link="SaveState.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\TerrainProfiles.cs" Link="TerrainProfiles.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\SelfTest.cs" Link="SelfTest.cs" />
+    <Compile Include="..\StrategicAirDefenseSandboxEngine\EngineSelfTest.cs" Link="EngineSelfTest.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Terrain\*.dem">
+      <LogicalName>StrategicAirDefenseSandbox.Terrain.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.8" />
+  </ItemGroup>
+</Project>

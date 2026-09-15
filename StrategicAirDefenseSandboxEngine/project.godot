@@ -1,0 +1,28 @@
+; Godot 4 C# strategic-map game project.
+; The simulation layer is shared with the prior prototype, but rendering and input run in Godot.
+config_version=5
+
+[application]
+
+config/name="战略防空沙盒：引擎版"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=960
+window/size/window_width_override=1600
+window/size/window_height_override=960
+window/stretch/mode="canvas_items"
+
+[dotnet]
+
+project/assembly_name="StrategicAirDefenseSandboxEngine"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+

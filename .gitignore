@@ -1,0 +1,29 @@
+# Unity generated caches and local editor state
+StrategicAirDefenseSandboxUnity/[Ll]ibrary/
+StrategicAirDefenseSandboxUnity/[Tt]emp/
+StrategicAirDefenseSandboxUnity/[Ll]ogs/
+StrategicAirDefenseSandboxUnity/[Oo]bj/
+StrategicAirDefenseSandboxUnity/[Uu]serSettings/
+StrategicAirDefenseSandboxUnity/[Mm]emoryCaptures/
+StrategicAirDefenseSandboxUnity/[Rr]ecordings/
+
+# Superseded Godot prototype caches and self-test publish folders
+StrategicAirDefenseSandboxEngine/.godot/
+StrategicAirDefenseSandboxEngine/.release*/
+StrategicAirDefenseSandboxEngine/.selftest*/
+StrategicAirDefenseSandboxEngine/.smoke*/
+
+# .NET build products.  The Unity Assets/Plugins/StrategicCore DLLs remain tracked:
+# they are the versioned bridge Unity loads when the project opens.
+**/[Bb]in/
+**/[Oo]bj/
+
+# Local IDE settings and transient diagnostics
+.vs/
+*.log
+*.tmp
+*.user
+*.suo
+*.pidb
+*.booproj
+*.csproj.user
