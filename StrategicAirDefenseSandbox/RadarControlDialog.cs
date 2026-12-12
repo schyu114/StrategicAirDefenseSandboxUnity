@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 
 namespace StrategicAirDefenseSandbox;
 
@@ -15,6 +15,9 @@ public sealed class RadarControlDialog : Form
     private readonly Label _actionStatus = new();
     private readonly Button _lockTarget = new();
     private readonly Button _fire = new();
+    private readonly ComboBox _radarMode = new();
+    private readonly Button _applyRadarMode = new();
+    private readonly FlowLayoutPanel _commandPanel = new();
     private readonly System.Windows.Forms.Timer _refreshTimer = new() { Interval = 250 };
     private IReadOnlyList<RadarContact> _contacts = [];
 
@@ -22,6 +25,7 @@ public sealed class RadarControlDialog : Form
     {
         _world = world;
         _controller = controller;
+        _scope.World = world;
         Text = $"雷达屏控制 · {controller.Label}";
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(930, 620);
@@ -41,6 +45,10 @@ public sealed class RadarControlDialog : Form
 
         var split = new SplitContainer
         {
+            // SplitContainer validates SplitterDistance against its current bounds
+            // immediately. Give it the dialog's dock-fill bounds before applying
+            // the 565 px left pane so construction also works before first layout.
+            Size = new Size(ClientSize.Width, ClientSize.Height - heading.Height),
             Dock = DockStyle.Fill,
             SplitterDistance = 565,
             BackColor = BackColor,
@@ -61,7 +69,7 @@ public sealed class RadarControlDialog : Form
         _tracks.SelectedIndexChanged += (_, _) => TrackSelectionChanged();
 
         _systemStatus.Dock = DockStyle.Bottom;
-        _systemStatus.Height = 64;
+        _systemStatus.Height = controller.Definition.EffectiveInfraredSearchTrack != null ? 84 : 64;
         _systemStatus.Padding = new Padding(2, 8, 2, 0);
         _systemStatus.ForeColor = Color.FromArgb(167, 232, 190);
 
@@ -69,18 +77,20 @@ public sealed class RadarControlDialog : Form
         _actionStatus.Height = 28;
         _actionStatus.ForeColor = Color.FromArgb(255, 220, 136);
 
-        var buttons = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 82,
-            Padding = new Padding(0, 5, 0, 3),
-            FlowDirection = FlowDirection.LeftToRight,
-            BackColor = Color.FromArgb(12, 30, 27)
-        };
+        _commandPanel.Dock = DockStyle.Bottom;
+        _commandPanel.Height = controller.Definition.EffectiveInfraredSearchTrack != null ? 146 : 112;
+        _commandPanel.Padding = new Padding(0, 5, 0, 3);
+        _commandPanel.FlowDirection = FlowDirection.LeftToRight;
+        _commandPanel.BackColor = Color.FromArgb(12, 30, 27);
         _lockTarget.Text = "锁定手动目标";
         _lockTarget.Click += (_, _) => LockManualTarget();
         _fire.Text = "发射一枚";
         _fire.Click += (_, _) => FireAtSelectedContact();
+        _radarMode.DropDownStyle = ComboBoxStyle.DropDownList;
+        _radarMode.Width = 150;
+        _radarMode.Items.AddRange(Enum.GetValues<RadarOperatingMode>().Select(mode => new RadarModeRow(mode)).ToArray());
+        _applyRadarMode.Text = "应用扫描模式";
+        _applyRadarMode.Click += (_, _) => ApplyRadarMode();
         var automatic = Button("自动交战", (_, _) =>
         {
             _world.SetAutomatic(_controller, true);
@@ -94,16 +104,29 @@ public sealed class RadarControlDialog : Form
             _actionStatus.Text = "已解除手动锁定，系统保持手动模式。";
             RefreshTracks();
         });
-        buttons.Controls.Add(_lockTarget);
-        buttons.Controls.Add(_fire);
-        buttons.Controls.Add(automatic);
-        buttons.Controls.Add(clear);
+        _commandPanel.Controls.Add(_lockTarget);
+        _commandPanel.Controls.Add(_fire);
+        _commandPanel.Controls.Add(new Label { Text = "模式：", AutoSize = true, Padding = new Padding(4, 7, 0, 0), ForeColor = Color.FromArgb(193, 255, 211) });
+        _commandPanel.Controls.Add(_radarMode);
+        _commandPanel.Controls.Add(_applyRadarMode);
+        _commandPanel.Controls.Add(automatic);
+        _commandPanel.Controls.Add(clear);
+        if (_controller.Definition.EffectiveInfraredSearchTrack != null)
+            _commandPanel.Controls.Add(Button("传感器模式", (_, _) =>
+            {
+                var next = _controller.SensorSelectionPolicy == SensorSelectionPolicy.Adaptive
+                    ? SensorSelectionPolicy.PassiveIrst : _controller.SensorSelectionPolicy == SensorSelectionPolicy.PassiveIrst
+                    ? (_controller.Definition.HasControllableRadarEmissionCapabilityFor(_controller.DetectionKm) ? SensorSelectionPolicy.Manual : SensorSelectionPolicy.Adaptive) : SensorSelectionPolicy.Adaptive;
+                _actionStatus.Text = _world.SetSensorSelectionPolicy(_controller, next, out var reason)
+                    ? (_controller.IsPassiveSensorOnly ? "IRST · 雷达静默" : "IRST + 雷达") : reason;
+                RefreshTracks();
+            }));
 
         right.Controls.Add(_tracks);
         right.Controls.Add(trackLabel);
         right.Controls.Add(_systemStatus);
         right.Controls.Add(_actionStatus);
-        right.Controls.Add(buttons);
+        right.Controls.Add(_commandPanel);
         split.Panel2.Controls.Add(right);
 
         Controls.Add(split);
@@ -118,10 +141,7 @@ public sealed class RadarControlDialog : Form
     {
         if (!_controller.IsAlive || !_world.Units.Contains(_controller))
         {
-            _refreshTimer.Stop();
-            _actionStatus.Text = "该防空系统已不可用。";
-            _lockTarget.Enabled = false;
-            _fire.Enabled = false;
+            DeactivateForUnavailableController();
             return;
         }
 
@@ -143,9 +163,34 @@ public sealed class RadarControlDialog : Form
         var ammunition = _controller.Loadout.Count == 0
             ? "无武器"
             : string.Join("；", _controller.Loadout.Select(mounted => $"{mounted.Definition.Name} {mounted.RemainingCount}/{mounted.InitialCount}"));
-        _systemStatus.Text = $"{_controller.Label}\n控制：{(_controller.AutoControl ? "自动" : "手动")}  |  冷却：{_controller.CooldownSeconds:0.0} 秒  |  航迹：{_contacts.Count}\n弹药：{ammunition}";
+        var currentMode = _radarMode.Items.Cast<RadarModeRow>().FirstOrDefault(row => row.Mode == _controller.RadarOperatingMode);
+        _radarMode.SelectedItem = currentMode;
+        _radarMode.Enabled = _controller.RadarEmissionEnabled && _controller.Definition.EffectiveRadarFunctions != RadarFunction.None;
+        _applyRadarMode.Enabled = _radarMode.Enabled;
+        _systemStatus.Text = $"{_controller.Label}\n控制：{(_controller.AutoControl ? "自动" : "手动")}  |  雷达：{SimulationWorld.DescribeRadarScanMechanism(_controller.Definition.RadarScanMechanism)} / {SimulationWorld.DescribeRadarOperatingMode(_controller.RadarOperatingMode)}  |  冷却：{_controller.CooldownSeconds:0.0} 秒  |  航迹：{_contacts.Count}\n弹药：{ammunition}";
+        if (_controller.Definition.EffectiveInfraredSearchTrack != null)
+            _systemStatus.Text = (_controller.IsPassiveSensorOnly ? "IRST · 雷达静默" : "传感器：" + (_controller.SensorSelectionPolicy == SensorSelectionPolicy.Adaptive ? "自动" : _controller.SensorSelectionPolicy == SensorSelectionPolicy.PassiveIrst ? "IRST" : "手动")) + "\n" + _systemStatus.Text;
         _lockTarget.Enabled = selected is not null && selected.Contact.UnitId.HasValue;
         _fire.Enabled = selected is not null && _controller.CooldownSeconds <= .05;
+    }
+
+    private void DeactivateForUnavailableController()
+    {
+        _refreshTimer.Stop();
+        _contacts = Array.Empty<RadarContact>();
+        _tracks.BeginUpdate();
+        _tracks.Items.Clear();
+        _tracks.EndUpdate();
+        _scope.Controller = null;
+        _scope.Contacts = _contacts;
+        _scope.SelectedKey = null;
+        _scope.Enabled = false;
+        _tracks.Enabled = false;
+        _radarMode.Enabled = false;
+        _commandPanel.Enabled = false;
+        _systemStatus.Text = "该防空系统已不可用。";
+        _actionStatus.Text = "控制单位已被摧毁或移出战场；请关闭此窗口。";
+        _scope.Invalidate();
     }
 
     private void SelectContact(string key)
@@ -211,6 +256,25 @@ public sealed class RadarControlDialog : Form
         RefreshTracks();
     }
 
+    private void ApplyRadarMode()
+    {
+        if (_radarMode.SelectedItem is not RadarModeRow row)
+        {
+            _actionStatus.Text = "请选择雷达工作模式。";
+            return;
+        }
+
+        if (_world.SetRadarOperatingMode(_controller, row.Mode, out var reason))
+        {
+            _actionStatus.Text = $"已切换：{row}";
+        }
+        else
+        {
+            _actionStatus.Text = reason;
+        }
+        RefreshTracks();
+    }
+
     private static Button Button(string text, EventHandler click)
     {
         var button = new Button
@@ -231,15 +295,28 @@ public sealed class RadarControlDialog : Form
     {
         public override string ToString()
         {
-            var type = Contact.IsBallistic ? "弹道" : "目标";
-            return $"{type} · {Contact.Label}\n{Contact.RangeKm:0.0} km · 方位 {Contact.BearingDegrees:0}° · 高度 {Contact.AltitudeKm:0.0} km";
+            var type = Contact.IsInfraredSearchTrack ? "IRST" : Contact.IsBallistic ? "弹道" : "目标";
+            var displayDistanceKm = Contact.DisplayDistanceKm;
+            var distanceText = !Contact.HasPreciseRange || !double.IsFinite(displayDistanceKm) || displayDistanceKm <= SimulationWorld.MinimumSimulationDistanceKm
+                ? "未知距离"
+                : (Contact.IsDisplayDistancePredicted ? "≈" : string.Empty) + SimulationWorld.FormatDistance(displayDistanceKm);
+            var altitudeText = Contact.HasPrecisePosition && double.IsFinite(Contact.AltitudeKm)
+                ? SimulationWorld.FormatDistance(Contact.AltitudeKm)
+                : "未知高度";
+            return $"{type} · {Contact.Label}\n{distanceText} · 方位 {Contact.BearingDegrees:0.0}° · 高度 {altitudeText}";
         }
+    }
+
+    private sealed record RadarModeRow(RadarOperatingMode Mode)
+    {
+        public override string ToString() => SimulationWorld.DescribeRadarOperatingMode(Mode);
     }
 }
 
 public sealed class RadarScopeControl : Control
 {
     private Unit? _controller;
+    private SimulationWorld? _world;
     private IReadOnlyList<RadarContact> _contacts = [];
     private string? _selectedKey;
 
@@ -255,6 +332,14 @@ public sealed class RadarScopeControl : Control
     {
         get => _controller;
         set { _controller = value; Invalidate(); }
+    }
+
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal SimulationWorld? World
+    {
+        get => _world;
+        set { _world = value; Invalidate(); }
     }
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -286,7 +371,9 @@ public sealed class RadarScopeControl : Control
 
         var radius = Math.Max(65f, Math.Min(ClientSize.Width, ClientSize.Height) / 2f - 40f);
         var center = new PointF(ClientSize.Width / 2f, ClientSize.Height / 2f);
-        var maximumRange = Math.Max(1, Math.Max(_controller.DetectionKm, _contacts.Select(contact => contact.RangeKm).DefaultIfEmpty(0).Max()));
+        var maximumRange = Math.Max(1, Math.Max(_controller.DetectionKm,
+            _contacts.Where(contact => contact.HasPreciseRange && double.IsFinite(contact.DisplayDistanceKm))
+                .Select(contact => contact.DisplayDistanceKm).DefaultIfEmpty(0).Max()));
         using var grid = new Pen(Color.FromArgb(92, 93, 235, 153), 1);
         using var brightGrid = new Pen(Color.FromArgb(145, 125, 255, 176), 1.3f);
         using var text = new SolidBrush(Color.FromArgb(178, 183, 255, 199));
@@ -304,13 +391,43 @@ public sealed class RadarScopeControl : Control
         graphics.DrawString("S", font, text, center.X - 4, center.Y + radius + 5);
         graphics.DrawString("W", font, text, center.X - radius - 17, center.Y - 5);
 
+        // 锁定线只由核心锁定状态驱动；SelectedKey 仍只表示选择圈。
+        // 这样目标丢失/锁定解除后不会留下 UI 自己维护的“幽灵锁线”。
+        if (_controller.RadarLockStage == RadarLockStage.Locked
+            && _controller.RadarLockTargetId is int lockedTargetId)
+        {
+            RadarContact? lockedContact = null;
+            foreach (var contact in _contacts)
+            {
+                if (contact.UnitId == lockedTargetId)
+                {
+                    lockedContact = contact;
+                    break;
+                }
+            }
+            if (lockedContact.HasValue && lockedContact.Value.HasPrecisePosition)
+            {
+                var lockedPoint = ToScreen(lockedContact.Value, center, radius, maximumRange);
+                using var lockPen = new Pen(Color.FromArgb(220, 255, 214, 72), 1.8f);
+                graphics.DrawLine(lockPen, center, lockedPoint);
+            }
+        }
+
         foreach (var contact in _contacts)
         {
             var point = ToScreen(contact, center, radius, maximumRange);
-            var color = contact.IsBallistic ? Color.Gold : Color.FromArgb(255, 99, 113);
+            var color = contact.IsDataLinkTrack
+                ? Color.FromArgb(96, 220, 255)
+                : contact.IsBallistic ? Color.Gold : Color.FromArgb(255, 99, 113);
             using var brush = new SolidBrush(color);
             using var pen = new Pen(color, 1.4f);
-            if (contact.IsBallistic)
+            if (contact.IsDataLinkTrack)
+            {
+                // DataLink 是友方网络航迹，不是本机 Radar Contact；用三角符号
+                // 保持与 Unity/Godot PPI 相同的来源区分。
+                graphics.FillPolygon(brush, [new PointF(point.X, point.Y - 6), new PointF(point.X + 6, point.Y + 5), new PointF(point.X - 6, point.Y + 5)]);
+            }
+            else if (contact.IsBallistic)
             {
                 graphics.FillPolygon(brush, [new PointF(point.X, point.Y - 5), new PointF(point.X + 5, point.Y), new PointF(point.X, point.Y + 5), new PointF(point.X - 5, point.Y)]);
             }
@@ -323,7 +440,10 @@ public sealed class RadarScopeControl : Control
                 using var selected = new Pen(Color.White, 1.5f);
                 graphics.DrawEllipse(selected, point.X - 8, point.Y - 8, 16, 16);
             }
-            graphics.DrawString(contact.IsBallistic ? $"B{contact.ProjectileId}" : $"T{contact.UnitId}", font, text, point.X + 6, point.Y + 3);
+            var label = contact.IsDataLinkTrack
+                ? $"D{contact.ProjectileId}"
+                : contact.IsBallistic ? $"B{contact.ProjectileId}" : $"T{contact.UnitId}";
+            graphics.DrawString(label, font, text, point.X + 6, point.Y + 3);
         }
 
         using var own = new SolidBrush(Color.FromArgb(154, 255, 184));
@@ -342,7 +462,9 @@ public sealed class RadarScopeControl : Control
 
         var radius = Math.Max(65f, Math.Min(ClientSize.Width, ClientSize.Height) / 2f - 40f);
         var center = new PointF(ClientSize.Width / 2f, ClientSize.Height / 2f);
-        var maximumRange = Math.Max(1, Math.Max(_controller.DetectionKm, _contacts.Select(contact => contact.RangeKm).DefaultIfEmpty(0).Max()));
+        var maximumRange = Math.Max(1, Math.Max(_controller.DetectionKm,
+            _contacts.Where(contact => contact.HasPreciseRange && double.IsFinite(contact.DisplayDistanceKm))
+                .Select(contact => contact.DisplayDistanceKm).DefaultIfEmpty(0).Max()));
         var nearest = _contacts
             .Select(contact => new { Contact = contact, Point = ToScreen(contact, center, radius, maximumRange) })
             .OrderBy(candidate => Math.Pow(candidate.Point.X - e.X, 2) + Math.Pow(candidate.Point.Y - e.Y, 2))
@@ -356,8 +478,72 @@ public sealed class RadarScopeControl : Control
 
     private PointF ToScreen(RadarContact contact, PointF center, float radius, double maximumRange)
     {
-        var dx = (float)((contact.X - _controller!.X) / maximumRange * radius);
-        var dy = (float)((contact.Y - _controller.Y) / maximumRange * radius);
-        return new PointF(center.X + dx, center.Y + dy);
+        // Radar UI 本身不旋转。飞机控制台只把目标世界方位减去 ownship
+        // heading 后投影到固定屏幕坐标；地面/舰载控制台保持北向参考。
+        // 统一使用 bearing 而不是直接画世界 X/Y，避免飞机转弯时目标粘在
+        // 世界坐标方位。NormalizeSigned 处理 0/360 wrap。
+        var relativeBearing = NormalizeSignedBearing(
+            contact.DisplayBearingDegrees - (_controller?.IsAirUnit == true ? _controller.HeadingDegrees : 0));
+        var bearingRadians = (relativeBearing - 90) * Math.PI / 180d;
+        if (contact.IsPassiveSensorContact || !contact.HasPrecisePosition)
+        {
+            // RWR/ESM and source-free local warning contacts supply at most a bearing.
+            // Never use an unknown/NaN position as a 0 km coordinate; an outer-ring cue
+            // communicates the warning without inventing a range measurement.
+            var bearingRadius = radius * .92f;
+            return new PointF(
+                center.X + (float)Math.Cos(bearingRadians) * bearingRadius,
+                center.Y + (float)Math.Sin(bearingRadians) * bearingRadius);
+        }
+
+        double displayRange;
+        if (contact.HasPreciseRange && double.IsFinite(contact.DisplayDistanceKm))
+        {
+            displayRange = contact.DisplayDistanceKm;
+        }
+        else if (_world is not null && double.IsFinite(_controller!.AltitudeKm)
+            && double.IsFinite(contact.AltitudeKm))
+        {
+            // Position is an authorized measurement, but range may not be. If the
+            // range must be derived, use the same geodetic slant metric as the
+            // simulation rather than treating projected map-km as ground-km.
+            displayRange = _world.MeasureDistance3DKm(
+                _controller.X, _controller.Y, _controller.AltitudeKm,
+                contact.X, contact.Y, contact.AltitudeKm);
+        }
+        else
+        {
+            // Do not invent a range from map coordinates when the required world
+            // metric or altitude sample is unavailable.
+            var bearingRadius = radius * .92f;
+            return new PointF(
+                center.X + (float)Math.Cos(bearingRadians) * bearingRadius,
+                center.Y + (float)Math.Sin(bearingRadians) * bearingRadius);
+        }
+
+        if (!double.IsFinite(displayRange) || displayRange < 0.0)
+        {
+            var bearingRadius = radius * .92f;
+            return new PointF(
+                center.X + (float)Math.Cos(bearingRadians) * bearingRadius,
+                center.Y + (float)Math.Sin(bearingRadians) * bearingRadius);
+        }
+        var scale = (float)Math.Clamp(displayRange / Math.Max(1, maximumRange), 0, .96);
+        return new PointF(
+            center.X + (float)Math.Cos(bearingRadians) * radius * scale,
+            center.Y + (float)Math.Sin(bearingRadians) * radius * scale);
+    }
+
+    private static double NormalizeSignedBearing(double degrees)
+    {
+        if (!double.IsFinite(degrees))
+        {
+            return 0;
+        }
+
+        var normalized = degrees % 360;
+        return normalized > 180 ? normalized - 360
+            : normalized <= -180 ? normalized + 360
+            : normalized;
     }
 }

@@ -1,0 +1,317 @@
+{
+  "SchemaVersion": 1,
+  "Manifest": {
+    "SchemaVersion": 1,
+    "Id": "technology-tree-1980-russia-ukraine",
+    "Name": "1980年代科技树对抗 · 俄乌战区",
+    "Version": "1.2.0",
+    "RequiredScenarioSchemaVersion": 22,
+    "Dependencies": []
+  },
+  "Scenario": {
+    "SchemaVersion": 22,
+    "WorldSeed": 19801031,
+    "BattlefieldPresetId": "russia_ukraine_theater",
+    "MapWidthKm": 1450,
+    "MapHeightKm": 1080,
+    "TerrainMapIdentity": null,
+    "Rules": {
+      "ScenarioId": "technology-tree-1980-russia-ukraine",
+      "ScenarioName": "1980年代科技树对抗 · 俄乌战区",
+      "ScenarioBriefing": "双方以约1980年代基线开局，各有2亿美元游戏预算。防守方拥有大本营、机场、远程预警雷达和防空守备；进攻方没有大本营，拥有机场、远程预警雷达及Osa/Buk守备，进攻单位全灭即失败。选择任一阵营指挥；开战后研发与采购共用本方账本。内容包提供战斗航空、攻击航空、防空火力、雷达指挥、制导弹药、后勤供电六条后续科技分支。",
+      "PlayerObjective": "进攻方摧毁敌方大本营、机场和远程预警雷达；防守方保卫己方目标并摧毁进攻方机场、预警雷达与Osa目标，或歼灭全部进攻单位。",
+      "ScenarioVersion": 1,
+      "ScenarioPackageVersion": "",
+      "ScenarioPackageContentSha256": "",
+      "PlayerFaction": "Defender",
+      "RecommendedDifficulty": "Standard",
+      "DefenderInitialBudgetUsd": 200000000,
+      "AttackerInitialBudgetUsd": 200000000,
+      "PreparationPurchaseRefundPercent": 100,
+      "PricePolicyVersion": 58,
+      "PriceCatalogFingerprint": "D1C176E8DB733F34E644717DA544623EA11BAA8B26A0178AA09695EA510078F0",
+      "AllowedUnitDefinitionIds": [
+        "airport",
+        "a10c",
+        "a50u",
+        "buk_m1",
+        "e3_sentry",
+        "f16c",
+        "f4e",
+        "fps117",
+        "fps132",
+        "gepard",
+        "hq",
+        "improved_hawk_m192",
+        "jy27a",
+        "kamaz_6560_reload",
+        "m1075_pls",
+        "mep806b_generator",
+        "mig21bis",
+        "mig29",
+        "osa_akm_9a33",
+        "pantsir_s1",
+        "s400_22t6e_tl",
+        "s400_5p85te2_tel",
+        "s400_55k6e_cp",
+        "s400_91n6e_search",
+        "s400_92n6e_track",
+        "su25",
+        "su34",
+        "su57e",
+        "su7bkl",
+        "tor_m1"
+      ],
+      "DeploymentZones": [
+        { "Faction": "Defender", "MinimumXKm": 0, "MaximumXKm": 696, "MinimumYKm": 0, "MaximumYKm": 1080 },
+        { "Faction": "Attacker", "MinimumXKm": 754, "MaximumXKm": 1450, "MinimumYKm": 0, "MaximumYKm": 1080 }
+      ],
+      "MissionObjectiveSets": [
+        {
+          "VictoryFaction": "Defender",
+          "CompletionMode": "All",
+          "Conditions": [
+            { "Id": "defender.destroy-attacker-osa", "Kind": "DestroyAsset", "AssetRequestId": "attacker-osa", "TargetFaction": null, "RequiredSimulationSeconds": 0, "StrategicValueUsd": 30000000, "TargetRewardUsd": 9000000, "StackWithUnitKillReward": false, "RequiredForVictory": true, "VictoryWeight": 1.0 },
+            { "Id": "defender.destroy-attacker-airport", "Kind": "DestroyAsset", "AssetRequestId": "attacker-airport", "TargetFaction": null, "RequiredSimulationSeconds": 0, "StrategicValueUsd": 90000000, "TargetRewardUsd": 12000000, "StackWithUnitKillReward": false, "RequiredForVictory": true, "VictoryWeight": 2.0 },
+            { "Id": "defender.destroy-attacker-radar", "Kind": "DestroyAsset", "AssetRequestId": "attacker-warning-radar", "TargetFaction": null, "RequiredSimulationSeconds": 0, "StrategicValueUsd": 50000000, "TargetRewardUsd": 7500000, "StackWithUnitKillReward": false, "RequiredForVictory": true, "VictoryWeight": 1.0 }
+          ]
+        },
+        {
+          "VictoryFaction": "Attacker",
+          "CompletionMode": "All",
+          "Conditions": [
+            { "Id": "attacker.destroy-defender-hq", "Kind": "DestroyAsset", "AssetRequestId": "defender-hq", "TargetFaction": null, "RequiredSimulationSeconds": 0, "StrategicValueUsd": 200000000, "TargetRewardUsd": 30000000, "StackWithUnitKillReward": false, "RequiredForVictory": true, "VictoryWeight": 3.0 },
+            { "Id": "attacker.destroy-defender-airport", "Kind": "DestroyAsset", "AssetRequestId": "defender-airport", "TargetFaction": null, "RequiredSimulationSeconds": 0, "StrategicValueUsd": 90000000, "TargetRewardUsd": 12000000, "StackWithUnitKillReward": false, "RequiredForVictory": true, "VictoryWeight": 2.0 },
+            { "Id": "attacker.destroy-defender-radar", "Kind": "DestroyAsset", "AssetRequestId": "defender-warning-radar", "TargetFaction": null, "RequiredSimulationSeconds": 0, "StrategicValueUsd": 50000000, "TargetRewardUsd": 7500000, "StackWithUnitKillReward": false, "RequiredForVictory": true, "VictoryWeight": 1.0 }
+          ]
+        }
+      ],
+      "ReinforcementEvents": [],
+      "TechnologyTree": {
+        "SchemaVersion": 2,
+        "OpponentAiPolicy": "Standard",
+        "AiResearchBudgetFraction": 0.45,
+        "UnitKillRewardPercent": 30,
+        "Nodes": [
+          {
+            "Id": "baseline-1980",
+            "Name": "1980年代基础设施基线",
+            "Description": "提供大本营、机场和远程预警雷达的初始授权；关卡仅实际授予清单中的基础设施。",
+            "BranchId": "baseline",
+            "EraLabel": "1980年代起始",
+            "ResearchCostUsd": 1,
+            "ResearchDurationSeconds": 1,
+            "PrerequisiteNodeIds": [],
+            "UnlockUnitDefinitionIds": [ "hq", "airport", "fps117" ],
+            "UnlockWeaponDefinitionIds": []
+          },
+          {
+            "Id": "fighter-modern-1980s",
+            "Name": "现代化战斗航空",
+            "Description": "开放 F-16C 与 MiG-29，并提供其目录默认挂载所需的制导空空武器。",
+            "BranchId": "fighter-aviation",
+            "EraLabel": "1980年代后续",
+            "ResearchCostUsd": 22000000,
+            "ResearchDurationSeconds": 360,
+            "PrerequisiteNodeIds": [ "baseline-1980" ],
+            "UnlockUnitDefinitionIds": [ "f16c", "mig29" ],
+            "UnlockWeaponDefinitionIds": [ "amraam", "aim9x", "agm88", "r27er", "r77" ]
+          },
+          {
+            "Id": "attack-aviation-modern",
+            "Name": "攻击航空与电子自卫",
+            "Description": "开放 A-10C、Su-25 及其默认挂载中的电子战吊舱、攻击弹药和机炮弹药。",
+            "BranchId": "attack-aviation",
+            "EraLabel": "1980年代后续",
+            "ResearchCostUsd": 18000000,
+            "ResearchDurationSeconds": 300,
+            "PrerequisiteNodeIds": [ "baseline-1980" ],
+            "UnlockUnitDefinitionIds": [ "a10c", "su25" ],
+            "UnlockWeaponDefinitionIds": [ "alq131v", "gau8a", "kh29", "gsh30_2" ]
+          },
+          {
+            "Id": "air-defense-point-defense",
+            "Name": "机动近程点防御",
+            "Description": "解锁 Tor-M1 与 Pantsir-S1 及各自真实建模的导弹和近防机炮。",
+            "BranchId": "air-defense",
+            "EraLabel": "1990年代起",
+            "ResearchCostUsd": 26000000,
+            "ResearchDurationSeconds": 360,
+            "PrerequisiteNodeIds": [ "baseline-1980" ],
+            "UnlockUnitDefinitionIds": [ "tor_m1", "pantsir_s1" ],
+            "UnlockWeaponDefinitionIds": [ "tor", "pantsir", "pantsir_30mm" ]
+          },
+          {
+            "Id": "air-defense-ballistic-layer",
+            "Name": "远程与弹道目标防御层",
+            "Description": "在完成机动近程点防御后解锁完整的 S-400 指挥、搜索、火控、发射及运输装填节点。",
+            "BranchId": "air-defense",
+            "EraLabel": "2000年代起",
+            "ResearchCostUsd": 60000000,
+            "ResearchDurationSeconds": 600,
+            "PrerequisiteNodeIds": [ "air-defense-point-defense" ],
+            "UnlockUnitDefinitionIds": [ "s400_55k6e_cp", "s400_91n6e_search", "s400_92n6e_track", "s400_5p85te2_tel", "s400_22t6e_tl" ],
+            "UnlockWeaponDefinitionIds": [ "40n6", "48n6e2" ]
+          },
+          {
+            "Id": "radar-command-network",
+            "Name": "远程雷达与空中指挥",
+            "Description": "解锁远程弹道预警雷达、米波预警雷达和两型预警机。",
+            "BranchId": "radar-command",
+            "EraLabel": "2000年代起",
+            "ResearchCostUsd": 22000000,
+            "ResearchDurationSeconds": 360,
+            "PrerequisiteNodeIds": [ "baseline-1980" ],
+            "UnlockUnitDefinitionIds": [ "fps132", "jy27a", "e3_sentry", "a50u" ],
+            "UnlockWeaponDefinitionIds": []
+          },
+          {
+            "Id": "guided-munitions-strike",
+            "Name": "精确打击与先进制导弹药",
+            "Description": "解锁 Su-34、Su-57E 及其先进反辐射、空地和空空制导弹药；旧型号默认弹药由对应早期分支授权。",
+            "BranchId": "guided-munitions",
+            "EraLabel": "2010年代至今",
+            "ResearchCostUsd": 38000000,
+            "ResearchDurationSeconds": 480,
+            "PrerequisiteNodeIds": [ "baseline-1980" ],
+            "UnlockUnitDefinitionIds": [ "su34", "su57e" ],
+            "UnlockWeaponDefinitionIds": [ "kh31p", "khibiny_l175v", "rvv_bd", "rvv_md2", "kh38mle", "kh58ushke", "kh69", "grom_e1" ]
+          },
+          {
+            "Id": "logistics-and-power",
+            "Name": "后勤运输与机动供电",
+            "Description": "解锁有限装填补给、弹药/维修运输与独立发电机组。",
+            "BranchId": "logistics",
+            "EraLabel": "1990年代至今",
+            "ResearchCostUsd": 16000000,
+            "ResearchDurationSeconds": 360,
+            "PrerequisiteNodeIds": [ "baseline-1980" ],
+            "UnlockUnitDefinitionIds": [ "m1075_pls", "mep806b_generator", "kamaz_6560_reload" ],
+            "UnlockWeaponDefinitionIds": []
+          }
+        ],
+        "Factions": [
+          {
+            "Faction": "Defender",
+            "InitiallyCompletedNodeIds": [ "baseline-1980" ],
+            "InitiallyUnlockedUnitDefinitionIds": [ "f4e", "improved_hawk_m192", "gepard" ],
+            "InitiallyUnlockedWeaponDefinitionIds": [ "aim7f", "aim9l", "agm65", "m61a1", "mim23k", "gepard", "r73", "gsh301" ]
+          },
+          {
+            "Faction": "Attacker",
+            "InitiallyCompletedNodeIds": [ "baseline-1980" ],
+            "InitiallyUnlockedUnitDefinitionIds": [ "osa_akm_9a33", "buk_m1", "mig21bis", "su7bkl" ],
+            "InitiallyUnlockedWeaponDefinitionIds": [ "r3s", "gsh23l", "kh23", "nr30", "9m33m3_osa", "buk", "aim9l", "agm65", "r73", "gsh301" ]
+          }
+        ]
+      }
+    },
+    "InitialAssets": [
+      {
+        "RequestId": "defender-hq",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "hq",
+        "BatteryTemplateId": "",
+        "Faction": "Defender",
+        "XKm": 285,
+        "YKm": 540,
+        "InitialLoadout": [],
+        "InitialLogisticsStorageCapacityKg": null,
+        "InitialLogisticsInventory": []
+      },
+      {
+        "RequestId": "defender-airport",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "airport",
+        "BatteryTemplateId": "",
+        "Faction": "Defender",
+        "XKm": 180,
+        "YKm": 650,
+        "InitialLoadout": [],
+        "InitialLogisticsStorageCapacityKg": 6000,
+        "InitialLogisticsInventory": [
+          { "MaterialId": "supply:spares-1g", "Count": 3000 },
+          { "MaterialId": "supply:jp8-0.1kg", "Count": 30000 }
+        ]
+      },
+      {
+        "RequestId": "defender-warning-radar",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "fps117",
+        "BatteryTemplateId": "",
+        "Faction": "Defender",
+        "XKm": 440,
+        "YKm": 470,
+        "InitialLoadout": [],
+        "InitialLogisticsInventory": []
+      },
+      {
+        "RequestId": "defender-hawk",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "improved_hawk_m192",
+        "BatteryTemplateId": "",
+        "Faction": "Defender",
+        "XKm": 330,
+        "YKm": 600,
+        "InitialLoadout": []
+      },
+      {
+        "RequestId": "defender-gepard",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "gepard",
+        "BatteryTemplateId": "",
+        "Faction": "Defender",
+        "XKm": 315,
+        "YKm": 505,
+        "InitialLoadout": []
+      },
+      {
+        "RequestId": "attacker-airport",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "airport",
+        "BatteryTemplateId": "",
+        "Faction": "Attacker",
+        "XKm": 1270,
+        "YKm": 650,
+        "InitialLoadout": [],
+        "InitialLogisticsStorageCapacityKg": 6000,
+        "InitialLogisticsInventory": [
+          { "MaterialId": "supply:spares-1g", "Count": 3000 },
+          { "MaterialId": "supply:jp8-0.1kg", "Count": 30000 }
+        ]
+      },
+      {
+        "RequestId": "attacker-warning-radar",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "fps117",
+        "BatteryTemplateId": "",
+        "Faction": "Attacker",
+        "XKm": 1010,
+        "YKm": 470,
+        "InitialLoadout": [],
+        "InitialLogisticsInventory": []
+      },
+      {
+        "RequestId": "attacker-osa",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "osa_akm_9a33",
+        "BatteryTemplateId": "",
+        "Faction": "Attacker",
+        "XKm": 1120,
+        "YKm": 600,
+        "InitialLoadout": []
+      },
+      {
+        "RequestId": "attacker-buk",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "buk_m1",
+        "BatteryTemplateId": "",
+        "Faction": "Attacker",
+        "XKm": 1180,
+        "YKm": 505,
+        "InitialLoadout": []
+      }
+    ],
+    "InitialAiTasks": []
+  }
+}

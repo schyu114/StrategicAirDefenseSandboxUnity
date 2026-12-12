@@ -12,12 +12,18 @@ namespace StrategicAirDefenseSandbox.Unity.Editor
             if (string.IsNullOrEmpty(output))
                 throw new InvalidOperationException("缺少 -buildOutput Windows 可执行文件路径。");
 
+            // The shipping build stays unchanged. A separate opt-in development
+            // player is useful for collecting Unity Profiler .raw data without
+            // turning profiling/debug support on in the delivered executable.
+            var developmentBuild = Array.Exists(Environment.GetCommandLineArgs(),
+                argument => string.Equals(argument, "-developmentBuild", StringComparison.OrdinalIgnoreCase));
+
             var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { "Assets/Scenes/SampleScene.unity" },
                 locationPathName = output,
                 target = BuildTarget.StandaloneWindows64,
-                options = BuildOptions.None
+                options = developmentBuild ? BuildOptions.Development : BuildOptions.None
             });
 
             if (result.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)

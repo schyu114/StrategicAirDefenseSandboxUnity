@@ -1,0 +1,139 @@
+{
+  "SchemaVersion": 1,
+  "Manifest": {
+    "SchemaVersion": 1,
+    "Id": "campaign-attack-english-channel",
+    "Name": "\u82F1\u5409\u5229\u6D77\u5CE1 \u00B7 \u7A81\u9632\u4EFB\u52A1",
+    "Version": "1.0.1",
+    "RequiredScenarioSchemaVersion": 21,
+    "Dependencies": []
+  },
+  "Scenario": {
+    "SchemaVersion": 21,
+    "WorldSeed": 7920,
+    "BattlefieldPresetId": "english_channel",
+    "MapWidthKm": 950,
+    "MapHeightKm": 520,
+    "TerrainMapIdentity": null,
+    "Rules": {
+      "ScenarioId": "campaign-attack-english-channel",
+      "ScenarioName": "\u82F1\u5409\u5229\u6D77\u5CE1 \u00B7 \u7A81\u9632\u4EFB\u52A1",
+      "ScenarioBriefing": "\u5728\u82F1\u5409\u5229\u6D77\u5CE1\u6218\u533A\u7EC4\u7EC7\u7A81\u9632\u3002\u6CD5\u65B9 S-300PMU2 \u706B\u529B\u5355\u5143\u7531 Core \u89C4\u5219\u81EA\u52A8\u4EA4\u6218\uFF1B\u73A9\u5BB6\u4ECE\u82F1\u683C\u5170\u4E00\u4FA7\u673A\u573A\u90E8\u7F72\u822A\u7A7A\u5175\uFF0C\u5728\u6709\u9650\u9884\u7B97\u5185\u6467\u6BC1\u5BF9\u65B9\u5927\u672C\u8425\u3002",
+      "PlayerObjective": "\u6467\u6BC1\u84DD\u65B9\u5927\u672C\u8425\uFF1B\u82E5\u5DF1\u65B9\u6240\u6709\u4F5C\u6218\u5355\u4F4D\u53CA\u5176\u4ECD\u5728\u98DE\u884C\u7684\u653B\u51FB\u6B66\u5668\u5747\u5931\u6548\uFF0C\u5219\u4EFB\u52A1\u5931\u8D25\u3002",
+      "ScenarioVersion": 2,
+      "ScenarioPackageVersion": "",
+      "ScenarioPackageContentSha256": "",
+      "PlayerFaction": "Attacker",
+      "RecommendedDifficulty": "Standard",
+      "DefenderInitialBudgetUsd": 267176000,
+      "AttackerInitialBudgetUsd": 500000000,
+      "PreparationPurchaseRefundPercent": 100,
+      "PricePolicyVersion": 58,
+      "PriceCatalogFingerprint": "D1C176E8DB733F34E644717DA544623EA11BAA8B26A0178AA09695EA510078F0",
+      "AllowedUnitDefinitionIds": [
+        "airport",
+        "b52h",
+        "f15e",
+        "f16c",
+        "fa18ef",
+        "hq",
+        "s300pmu2_30n6e2_track",
+        "s300pmu2_5p85se2_tel",
+        "s300pmu2_64n6e_search",
+        "s300pmu2_83m6e_cp",
+        "su30sm",
+        "su34",
+        "tu22m3"
+      ],
+      "DeploymentZones": [
+        {
+          "Faction": "Attacker",
+          "MinimumXKm": 0,
+          "MaximumXKm": 399,
+          "MinimumYKm": 0,
+          "MaximumYKm": 520
+        },
+        {
+          "Faction": "Defender",
+          "MinimumXKm": 551,
+          "MaximumXKm": 950,
+          "MinimumYKm": 0,
+          "MaximumYKm": 520
+        }
+      ],
+      "MissionObjectiveSets": [],
+      "ReinforcementEvents": []
+    },
+    "InitialAssets": [
+      {
+        "RequestId": "attack-starter-headquarters",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "hq",
+        "BatteryTemplateId": "",
+        "Faction": "Defender",
+        "XKm": 703,
+        "YKm": 161.2,
+        "CommandRootAssetRequestId": null,
+        "PowerSourceAssetRequestId": null,
+        "InitialHeadingDegrees": null,
+        "InitialLoadout": [],
+        "InitialHealthFraction": null,
+        "InitialAirState": null,
+        "InitialSensorState": null,
+        "InitialAutoControlEnabled": null
+      },
+      {
+        "RequestId": "attack-starter-ai-airport",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "airport",
+        "BatteryTemplateId": "",
+        "Faction": "Defender",
+        "XKm": 731.5,
+        "YKm": 140.4,
+        "CommandRootAssetRequestId": null,
+        "PowerSourceAssetRequestId": null,
+        "InitialHeadingDegrees": null,
+        "InitialLoadout": [],
+        "InitialHealthFraction": null,
+        "InitialAirState": null,
+        "InitialSensorState": null,
+        "InitialAutoControlEnabled": null
+      },
+      {
+        "RequestId": "attack-starter-ai-defense-purchase",
+        "Kind": "PurchasedBattery",
+        "DefinitionId": "",
+        "BatteryTemplateId": "s300pmu2_component_fire_unit",
+        "Faction": "Defender",
+        "XKm": 627,
+        "YKm": 182,
+        "CommandRootAssetRequestId": null,
+        "PowerSourceAssetRequestId": null,
+        "InitialHeadingDegrees": null,
+        "InitialLoadout": [],
+        "InitialHealthFraction": null,
+        "InitialAirState": null,
+        "InitialSensorState": null,
+        "InitialAutoControlEnabled": null
+      },
+      {
+        "RequestId": "attacker-airport",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "airport",
+        "BatteryTemplateId": "",
+        "Faction": "Attacker",
+        "XKm": 275.5,
+        "YKm": 348.40000000000003,
+        "CommandRootAssetRequestId": null,
+        "PowerSourceAssetRequestId": null,
+        "InitialHeadingDegrees": null,
+        "InitialLoadout": [],
+        "InitialHealthFraction": null,
+        "InitialAirState": null,
+        "InitialSensorState": null,
+        "InitialAutoControlEnabled": null
+      }
+    ],
+    "InitialAiTasks": []
+  }
+}

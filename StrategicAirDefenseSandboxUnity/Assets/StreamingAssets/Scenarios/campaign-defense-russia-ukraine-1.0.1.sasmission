@@ -1,0 +1,197 @@
+{
+  "SchemaVersion": 1,
+  "Manifest": {
+    "SchemaVersion": 1,
+    "Id": "campaign-defense-russia-ukraine",
+    "Name": "\u4FC4\u4E4C\u6218\u533A \u00B7 \u9884\u8B66\u4E0E\u9632\u7A7A",
+    "Version": "1.0.1",
+    "RequiredScenarioSchemaVersion": 20,
+    "Dependencies": []
+  },
+  "Scenario": {
+    "SchemaVersion": 20,
+    "WorldSeed": 7919,
+    "BattlefieldPresetId": "russia_ukraine_theater",
+    "MapWidthKm": 1450,
+    "MapHeightKm": 1080,
+    "TerrainMapIdentity": null,
+    "Rules": {
+      "ScenarioId": "campaign-defense-russia-ukraine",
+      "ScenarioName": "\u4FC4\u4E4C\u6218\u533A \u00B7 \u9884\u8B66\u4E0E\u9632\u7A7A",
+      "ScenarioBriefing": "\u5728\u4FC4\u4E4C\u2014\u9ED1\u6D77\u5317\u90E8\u6218\u533A\u5EFA\u7ACB\u5206\u5C42\u9632\u7A7A\u3002FPS-117 \u63D0\u4F9B\u8FDC\u7A0B\u9884\u8B66\uFF1B\u7EA2\u65B9 Su-34 \u7F16\u961F\u4F9D\u7167 Core AI \u822A\u8DEF\u5411\u9632\u533A\u63A5\u8FD1\u3002\u9884\u7B97\u6709\u9650\uFF0C\u90E8\u7F72\u533A\u548C\u521D\u59CB\u8D44\u91D1\u5747\u53D7\u672C\u5173\u89C4\u5219\u7EA6\u675F\u3002",
+      "PlayerObjective": "\u4FDD\u62A4\u84DD\u65B9\u5927\u672C\u8425\uFF1B\u6467\u6BC1\u5168\u90E8\u7EA2\u65B9\u4F5C\u6218\u5355\u4F4D\u53CA\u5176\u4ECD\u5728\u98DE\u884C\u7684\u653B\u51FB\u6B66\u5668\u3002",
+      "ScenarioVersion": 2,
+      "ScenarioPackageVersion": "",
+      "ScenarioPackageContentSha256": "",
+      "PlayerFaction": "Defender",
+      "RecommendedDifficulty": "Standard",
+      "DefenderInitialBudgetUsd": 500000000,
+      "AttackerInitialBudgetUsd": 300000000,
+      "PreparationPurchaseRefundPercent": 100,
+      "PricePolicyVersion": 54,
+      "PriceCatalogFingerprint": "7EFC96F8382E91C0FCEB65C5BF1BD64E1932FF08515B9847AEA1248937896047",
+      "AllowedUnitDefinitionIds": [
+        "airport",
+        "f16c",
+        "fps117",
+        "hq",
+        "nasams_fdc",
+        "nasams_mml",
+        "nasams_mpq64f1",
+        "rafale_c",
+        "sky_sabre_bmc4i",
+        "sky_sabre_giraffe",
+        "sky_sabre_land_ceptor",
+        "sky_sabre_support",
+        "su30sm",
+        "su34",
+        "typhoon"
+      ],
+      "DeploymentZones": [
+        {
+          "Faction": "Defender",
+          "MinimumXKm": 0,
+          "MaximumXKm": 696,
+          "MinimumYKm": 0,
+          "MaximumYKm": 1080
+        },
+        {
+          "Faction": "Attacker",
+          "MinimumXKm": 754,
+          "MaximumXKm": 1450,
+          "MinimumYKm": 0,
+          "MaximumYKm": 1080
+        }
+      ],
+      "MissionObjectiveSets": [
+        {
+          "VictoryFaction": "Defender",
+          "CompletionMode": "All",
+          "Conditions": [
+            {
+              "Id": "defender.destroy-hostile-aircraft",
+              "Kind": "DestroyAsset",
+              "AssetRequestId": "starter-hostile-aircraft",
+              "TargetFaction": null,
+              "RequiredSimulationSeconds": 0
+            }
+          ]
+        },
+        {
+          "VictoryFaction": "Attacker",
+          "CompletionMode": "All",
+          "Conditions": [
+            {
+              "Id": "attacker.destroy-headquarters",
+              "Kind": "DestroyAsset",
+              "AssetRequestId": "starter-headquarters",
+              "TargetFaction": null,
+              "RequiredSimulationSeconds": 0
+            }
+          ]
+        }
+      ],
+      "ReinforcementEvents": []
+    },
+    "InitialAssets": [
+      {
+        "RequestId": "starter-headquarters",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "hq",
+        "BatteryTemplateId": "",
+        "Faction": "Defender",
+        "XKm": 217.5,
+        "YKm": 540,
+        "CommandRootAssetRequestId": null,
+        "PowerSourceAssetRequestId": null,
+        "InitialHeadingDegrees": null,
+        "InitialLoadout": [],
+        "InitialHealthFraction": null,
+        "InitialAirState": null,
+        "InitialSensorState": null,
+        "InitialAutoControlEnabled": null
+      },
+      {
+        "RequestId": "starter-warning-radar",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "fps117",
+        "BatteryTemplateId": "",
+        "Faction": "Defender",
+        "XKm": 362.5,
+        "YKm": 540,
+        "CommandRootAssetRequestId": null,
+        "PowerSourceAssetRequestId": null,
+        "InitialHeadingDegrees": null,
+        "InitialLoadout": [],
+        "InitialHealthFraction": null,
+        "InitialAirState": null,
+        "InitialSensorState": null,
+        "InitialAutoControlEnabled": null
+      },
+      {
+        "RequestId": "starter-hostile-aircraft",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "su34",
+        "BatteryTemplateId": "",
+        "Faction": "Attacker",
+        "XKm": 850,
+        "YKm": 540,
+        "CommandRootAssetRequestId": null,
+        "PowerSourceAssetRequestId": null,
+        "InitialHeadingDegrees": null,
+        "InitialLoadout": [],
+        "InitialHealthFraction": null,
+        "InitialAirState": null,
+        "InitialSensorState": null,
+        "InitialAutoControlEnabled": null
+      },
+      {
+        "RequestId": "starter-attacker-airport",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "airport",
+        "BatteryTemplateId": "",
+        "Faction": "Attacker",
+        "XKm": 1189,
+        "YKm": 302.40000000000003,
+        "CommandRootAssetRequestId": null,
+        "PowerSourceAssetRequestId": null,
+        "InitialHeadingDegrees": null,
+        "InitialLoadout": [],
+        "InitialHealthFraction": null,
+        "InitialAirState": null,
+        "InitialSensorState": null,
+        "InitialAutoControlEnabled": null
+      },
+      {
+        "RequestId": "defender-airport",
+        "Kind": "ScenarioGrant",
+        "DefinitionId": "airport",
+        "BatteryTemplateId": "",
+        "Faction": "Defender",
+        "XKm": 246.50000000000003,
+        "YKm": 626.4,
+        "CommandRootAssetRequestId": null,
+        "PowerSourceAssetRequestId": null,
+        "InitialHeadingDegrees": null,
+        "InitialLoadout": [],
+        "InitialHealthFraction": null,
+        "InitialAirState": null,
+        "InitialSensorState": null,
+        "InitialAutoControlEnabled": null
+      }
+    ],
+    "InitialAiTasks": [
+      {
+        "Id": "starter.attacker.approach",
+        "UnitAssetRequestId": "starter-hostile-aircraft",
+        "Kind": "MoveToWaypoint",
+        "WaypointXKm": 700,
+        "WaypointYKm": 540,
+        "SecondaryWaypointXKm": 0,
+        "SecondaryWaypointYKm": 0,
+        "PatrolRadiusKm": 0,
+        "RouteWaypoints": []
+      }
+    ]
+  }
+}

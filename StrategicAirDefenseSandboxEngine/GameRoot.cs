@@ -95,6 +95,21 @@ public partial class GameRoot : Node2D
         // Accept diagnostic flags with or without Godot's '--' separator so a mistyped
         // headless test cannot silently start an endless invisible game instance.
         var userArguments = OS.GetCmdlineUserArgs().Concat(OS.GetCmdlineArgs()).ToArray();
+        if (userArguments.Contains("--performance-self-test", StringComparer.OrdinalIgnoreCase))
+        {
+            GetTree().Quit(EngineSelfTest.RunPerformanceSelfTest());
+            return;
+        }
+        if (userArguments.Contains("--direct-flight-performance-self-test", StringComparer.OrdinalIgnoreCase))
+        {
+            GetTree().Quit(EngineSelfTest.RunDirectFlightPerformanceSelfTest());
+            return;
+        }
+        if (userArguments.Contains("--long-direct-flight-input-replay-self-test", StringComparer.OrdinalIgnoreCase))
+        {
+            GetTree().Quit(EngineSelfTest.RunLongDirectFlightInputReplaySelfTest());
+            return;
+        }
         if (userArguments.Contains("--self-test", StringComparer.OrdinalIgnoreCase))
         {
             GetTree().Quit(EngineSelfTest.Run());
@@ -222,9 +237,9 @@ public partial class GameRoot : Node2D
         foreach (var unit in _world.Units.Where(_world.IsUnitVisibleToPlayer))
         {
             var presentation = _world.GetPlayerUnitContact(unit);
-            if (presentation is not null)
+            if (presentation.HasValue)
             {
-                DrawNatoUnit(unit, presentation, unit.Id == _selectedUnitId, unit.Id == hovered?.Id);
+                DrawNatoUnit(unit, presentation.Value, unit.Id == _selectedUnitId, unit.Id == hovered?.Id);
             }
         }
 
@@ -830,9 +845,9 @@ public partial class GameRoot : Node2D
                 if (target is not null && _world.UsesFogOfWar && target.Faction != _world.PlayerFaction)
                 {
                     var contact = _world.GetPlayerUnitContact(target);
-                    _status = contact is null
+                    _status = !contact.HasValue
                         ? "该位置没有可用航迹。"
-                        : $"已选中 {contact.Label}；选择己方单位后可下达攻击命令。";
+                        : $"已选中 {contact.Value.Label}；选择己方单位后可下达攻击命令。";
                     SelectUnit(null);
                 }
                 else
@@ -1033,7 +1048,13 @@ public partial class GameRoot : Node2D
             {
                 throw new InvalidOperationException("暂停按钮应冻结模拟并切换为继续按钮。" );
             }
-            var controller = _world.Deploy(DataCatalog.GetUnit("patriot_pac3"), Faction.Defender, 500, 350, out var reason);
+            var pausedElapsed = _world.ElapsedSimulationSeconds;
+            _world.Update(17.5);
+            if (Math.Abs(_world.ElapsedSimulationSeconds - pausedElapsed) > 1e-9)
+            {
+                throw new InvalidOperationException("暂停期间 SimulationWorld.Update 不得推进模拟时间或生命周期计时器。" );
+            }
+            var controller = _world.Deploy(DataCatalog.GetUnit("patriot_mpq65"), Faction.Defender, 500, 350, out var reason);
             if (controller is null)
             {
                 throw new InvalidOperationException($"无法部署雷达控制自测单位：{reason}");
@@ -1064,6 +1085,48 @@ public partial class GameRoot : Node2D
                 throw new InvalidOperationException("PPI 光点与航迹列表应保持双向选中同步。");
             }
 
+            // Aircraft radar uses a fixed screen frame: rotating ownship must move the
+            // contact around the PPI, not rotate the rings/labels/container.  Check the
+            // 0/360-equivalent wrap through the same presentation object used at runtime.
+            var aircraftController = _world.Deploy(DataCatalog.GetUnit("e3_sentry"), Faction.Defender, 500, 350, out reason);
+            if (aircraftController is null)
+            {
+                throw new InvalidOperationException($"无法部署机载雷达 PPI 自测单位：{reason}");
+            }
+            aircraftController.HeadingDegrees = 90;
+            _world.RefreshSensorTracksNow();
+            var aircraftContacts = _world.GetRadarContacts(aircraftController);
+            _radarPpi.Present(aircraftController, _world.GetRadarScanPresentation(aircraftController), aircraftContacts, null);
+            if (Math.Abs(_radarPpi.DisplayBearingForSelfTest(90) - 90) > .01)
+            {
+                throw new InvalidOperationException("机载 PPI 的机首方向没有保持在固定屏幕参考系。");
+            }
+            aircraftController.HeadingDegrees = 180;
+            _radarPpi.Present(aircraftController, _world.GetRadarScanPresentation(aircraftController), aircraftContacts, null);
+            if (Math.Abs(_radarPpi.DisplayBearingForSelfTest(90)) > .01)
+            {
+                throw new InvalidOperationException("机载 PPI 的相对方位转换或 0/360 wrap 错误。");
+            }
+
+            // Return to the original ground controller for the lock/close lifecycle checks.
+            SelectUnit(controller);
+            RefreshRadarContacts();
+            var lockedContact = _radarContacts.Single(contact => contact.UnitId == target.Id);
+            controller.RadarLockTargetId = target.Id;
+            controller.RadarLockStage = RadarLockStage.Locked;
+            RefreshRadarContacts();
+            if (_radarPpi.LockedContactKey != lockedContact.Key)
+            {
+                throw new InvalidOperationException("PPI 锁定目标应保存从中心到目标的锁定线状态。");
+            }
+            controller.RadarLockTargetId = null;
+            controller.RadarLockStage = RadarLockStage.Search;
+            RefreshRadarContacts();
+            if (_radarPpi.LockedContactKey is not null)
+            {
+                throw new InvalidOperationException("PPI 丢锁后必须立即移除锁定线状态。");
+            }
+
             _radarCloseButton.EmitSignal(BaseButton.SignalName.Pressed);
             AssertRadarConsoleState(false, "右上角 × 应关闭雷达屏并清除控制器状态。");
 
@@ -1078,7 +1141,7 @@ public partial class GameRoot : Node2D
             _Input(new InputEventKey { Pressed = true, Keycode = Key.Escape });
             AssertRadarConsoleState(false, "Esc 应关闭雷达屏。");
 
-            const string passed = "UI SELF-TEST PASSED: map view remains inside the battlefield boundary; 1×/2×/5× speed and pause/continue work; PPI radar console renders simulated tracks, synchronizes selection, and closes through toolbar, close button, bottom button, and Esc.";
+            const string passed = "UI SELF-TEST PASSED: map view remains inside the battlefield boundary; 1×/2×/5× speed and pause/continue work; PPI radar console renders simulated tracks, synchronizes selection, validates fixed aircraft body-frame bearing/wrap, and closes through toolbar, close button, bottom button, and Esc.";
             GD.Print(passed);
             Console.WriteLine(passed);
             GetTree().Quit(0);
@@ -1153,9 +1216,19 @@ public partial class GameRoot : Node2D
                 RadarContactDetail.Classified => "类别判别",
                 _ => "精确识别"
             };
-            var source = contact.IsPassiveRwr ? "RWR 被动截获" : contact.IsNetworkTrack ? "数据链" : "本机";
+            var source = contact.IsPassiveRwr ? "RWR 被动截获"
+                : contact.IsPassiveEsm ? "ESM 被动截获"
+                : contact.IsNetworkTrack ? "数据链" : "本机";
             var age = contact.AgeSeconds > .05 ? $" · 刷新前 {contact.AgeSeconds:0.0}s" : " · 刚刷新";
-            _radarContactList.AddItem($"{kind} · {contact.Label} · {detail}\n{contact.RangeKm:0.0} km / 方位 {contact.BearingDegrees:0}° / 高 {contact.AltitudeKm:0.0} km · {SimulationWorld.DescribeRadarBand(contact.SensorBand)} / {source}{age}");
+            var signal = contact.IsPassiveRwr ? $" · 信号 {contact.SignalStrength:P0}" : string.Empty;
+            var displayDistanceKm = contact.DisplayDistanceKm;
+            var distanceText = !contact.HasPreciseRange || !double.IsFinite(displayDistanceKm) || displayDistanceKm <= SimulationWorld.MinimumSimulationDistanceKm
+                ? "未知距离"
+                : (contact.IsDisplayDistancePredicted ? "≈" : string.Empty) + SimulationWorld.FormatDistance(displayDistanceKm);
+            var altitudeText = contact.HasPrecisePosition && double.IsFinite(contact.AltitudeKm)
+                ? $"{contact.AltitudeKm:0.0} km"
+                : "未知高度";
+            _radarContactList.AddItem($"{kind} · {contact.Label} · {detail}\n{distanceText} / 方位 {contact.BearingDegrees:0.0}° / 高 {altitudeText} · {SimulationWorld.DescribeRadarBand(contact.SensorBand)} / {source}{signal}{age}");
         }
         var selectedIndex = selectedKey is null ? -1 : _radarContacts.FindIndex(contact => contact.Key == selectedKey);
         if (selectedIndex >= 0)
@@ -1168,19 +1241,19 @@ public partial class GameRoot : Node2D
         }
         var scan = _world.GetRadarScanPresentation(controller);
         _radarPpi.Present(controller, scan, _radarContacts, selectedKey);
-        var selectedContact = selectedIndex >= 0 ? _radarContacts[selectedIndex] : null;
+        RadarContact? selectedContact = selectedIndex >= 0 ? _radarContacts[selectedIndex] : null;
         var selectedTarget = selectedContact?.UnitId is int targetId ? _world.GetUnit(targetId) : null;
-        var rayBundle = selectedContact is null
-            ? null
-            : _world.GetRadarRayBundlePresentation(
+		RadarRayBundlePresentation? rayBundle = !selectedContact.HasValue || !selectedContact.Value.HasPrecisePosition
+			? null
+			: _world.GetRadarRayBundlePresentation(
                 controller,
-                selectedContact.X,
-                selectedContact.Y,
-                selectedContact.AltitudeKm,
-                selectedContact.IsBallistic || selectedTarget?.IsAirUnit == true);
-        var rayInfo = rayBundle is null
-            ? "线束 3 条直达 + 2 条近地反射候选"
-            : $"本机线束 {rayBundle.TotalRays} 束：直达 {rayBundle.DirectReturns}/3，反射 {rayBundle.ReflectedReturns}/2，杂波 {rayBundle.ClutterFactor:P0}";
+                selectedContact.Value.X,
+                selectedContact.Value.Y,
+                selectedContact.Value.AltitudeKm,
+                selectedContact.Value.IsBallistic || selectedTarget?.IsAirUnit == true);
+		var rayInfo = !rayBundle.HasValue
+			? "线束 3 条直达 + 2 条近地反射候选"
+			: $"本机线束 {rayBundle.Value.TotalRays} 束：直达 {rayBundle.Value.DirectReturns}/3，反射 {rayBundle.Value.ReflectedReturns}/2，杂波 {rayBundle.Value.ClutterFactor:P0}";
         _radarPpiInfo.Text = $"PPI · {SimulationWorld.DescribeRadarBand(controller.Definition.RadarBand)} · 标尺 {_radarPpi.DisplayRangeKm:0} km · 波束 {scan.BeamWidthDegrees:0}° · {scan.RotationPeriodSeconds:0.0}s/圈 · {rayInfo} · 北向上";
         _radarTitle.Text = $"雷达屏控制 · {controller.Label} · {SimulationWorld.DescribeSensorProfile(controller)} · { _radarContacts.Count } 条航迹";
     }
@@ -1318,8 +1391,8 @@ public partial class GameRoot : Node2D
         var hq = DeployDemo("hq", Faction.Defender, 125, 420);
         DeployDemo("airport", Faction.Defender, 170, 625);
         DeployDemo("fps132", Faction.Defender, 245, 245);
-        DeployDemo("gmd_fire_control", Faction.Defender, 240, 420);
-        DeployDemo("patriot_pac3", Faction.Defender, 210, 505);
+        DeployDemoBattery("gmd_component_site", Faction.Defender, 240, 420);
+        DeployDemoBattery("patriot_pac3_fire_unit", Faction.Defender, 210, 505);
         DeployDemo("e3_sentry", Faction.Defender, 300, 190);
         DeployDemo("airport", Faction.Attacker, 1030, 620);
         DeployDemo("su34", Faction.Attacker, 930, 255);
@@ -1338,6 +1411,12 @@ public partial class GameRoot : Node2D
     private Unit? DeployDemo(string id, Faction faction, double x, double y)
     {
         return _world.Deploy(DataCatalog.GetUnit(id), faction, x, y, out _);
+    }
+
+    private void DeployDemoBattery(string templateId, Faction faction, double x, double y)
+    {
+        var template = DataCatalog.AirDefenseBatteryTemplates.First(candidate => candidate.Id == templateId);
+        _world.DeployAirDefenseBattery(template, faction, x, y, out _);
     }
 
     private void SaveGame()
@@ -1468,7 +1547,13 @@ public partial class GameRoot : Node2D
             ? "无"
             : string.Join("；", rwrThreats.Select(threat =>
             {
-                var stage = threat.Stage == RwrThreatStage.RadarMissileGuidance ? "导弹制导" : "雷达锁定";
+				var stage = threat.Stage switch
+				{
+					RwrThreatStage.RadarMissileGuidance => "导弹主动制导",
+					RwrThreatStage.RadarTrack => "火控跟踪/锁定",
+					RwrThreatStage.RadarSearch => "雷达搜索辐射",
+					_ => "未知辐射阶段"
+				};
                 var bearing = threat.BearingDegrees is double value ? $"方位 {value:0}°" : "无方位";
                 return $"{threat.Label} · {stage} · {bearing}";
             }));
@@ -1548,15 +1633,29 @@ public partial class GameRoot : Node2D
         }
 
         const float iconRadius = 19;
-        return _world.Units
-            .Select(unit => new { Unit = unit, Contact = _world.GetPlayerUnitContact(unit) })
-            .Where(candidate => candidate.Contact is not null)
+        Unit? closestUnit = null;
+        float closestDistance = float.PositiveInfinity;
+        foreach (var unit in _world.Units)
+        {
+            if (!unit.IsAlive)
+            {
+                continue;
+            }
+            RadarContact? contact = _world.GetPlayerUnitContact(unit);
+            if (!contact.HasValue || !contact.Value.HasPrecisePosition)
+            {
+                continue;
+            }
             // 对敌方仅按雷达最近一次刷新的位置拾取，不能通过点击真实坐标穿透扫描延迟。
-            .Select(candidate => new { candidate.Unit, Distance = WorldToScreen(new Vector2((float)candidate.Contact!.X, (float)candidate.Contact.Y)).DistanceTo(screen) })
-            .Where(candidate => candidate.Distance <= iconRadius)
-            .OrderBy(candidate => candidate.Distance)
-            .Select(candidate => candidate.Unit)
-            .FirstOrDefault();
+            var point = WorldToScreen(new Vector2((float)contact.Value.X, (float)contact.Value.Y));
+            float distance = point.DistanceTo(screen);
+            if (distance <= iconRadius && (closestUnit is null || distance < closestDistance))
+            {
+                closestUnit = unit;
+                closestDistance = distance;
+            }
+        }
+        return closestUnit;
     }
 
     private void DrawBattlefieldEnvironment(Rect2 map)
@@ -1800,7 +1899,14 @@ public partial class GameRoot : Node2D
 
     private void DrawNatoUnit(Unit unit, RadarContact presentation, bool selected, bool hovered)
     {
-        var center = WorldToScreen(new Vector2((float)presentation!.X, (float)presentation.Y));
+        if (!presentation.HasPrecisePosition)
+        {
+            // RWR/ESM-only information is kept in the aircraft RWR/ESM panels as a
+            // bearing cue; the strategic map has no valid range at which to place a
+            // unit symbol, so it must not fall back to the hidden entity coordinates.
+            return;
+        }
+        var center = WorldToScreen(new Vector2((float)presentation.X, (float)presentation.Y));
         if (!MapRect().Grow(20).HasPoint(center))
         {
             return;
@@ -1977,11 +2083,15 @@ public partial class GameRoot : Node2D
     {
         var symbol = NatoSymbology.ForProjectile(projectile);
         var presentation = _world.GetPlayerProjectileContact(projectile);
-        if (presentation is null)
+        if (!presentation.HasValue)
         {
             return;
         }
-        var contact = presentation;
+        var contact = presentation.Value;
+        if (!contact.HasPrecisePosition)
+        {
+            return;
+        }
         var color = contact.IsIdentified
             ? projectile.Faction == Faction.Defender ? DefenderColor : AttackerColor
             : new Color(1, .58f, .16f);
@@ -2019,15 +2129,16 @@ public partial class GameRoot : Node2D
         {
             return;
         }
+        var contact = presentation.Value;
         var cursor = GetViewport().GetMousePosition() + new Vector2(16, 16);
-        var text = presentation.IsIdentified
+        var text = contact.IsIdentified
             ? $"{unit.Definition.Name}\n{NatoSymbology.ForUnit(unit).Sidc}"
-            : $"{presentation.Label}\n{(presentation.IsClassified ? presentation.Classification : "仅发现：型号/阵营未知")}";
-        if (presentation.AgeSeconds > .05)
+            : $"{contact.Label}\n{(contact.IsClassified ? contact.Classification : "仅发现：型号/阵营未知")}";
+        if (contact.AgeSeconds > .05)
         {
-            text += $"\n航迹刷新前 {presentation.AgeSeconds:0.0} 秒";
+            text += $"\n航迹刷新前 {contact.AgeSeconds:0.0} 秒";
         }
-        var rect = new Rect2(cursor, new Vector2(280, presentation.AgeSeconds > .05 ? 59 : 43));
+        var rect = new Rect2(cursor, new Vector2(280, contact.AgeSeconds > .05 ? 59 : 43));
         DrawRect(rect, new Color(.01f, .02f, .03f, .94f));
         DrawRect(rect, Colors.White, false, 1);
         DrawString(ThemeDB.FallbackFont, cursor + new Vector2(8, 16), text, HorizontalAlignment.Left, -1, 13, Colors.White);

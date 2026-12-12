@@ -7,16 +7,38 @@
     <UseSystemDrawing>true</UseSystemDrawing>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Model.cs is recovered from the verified production assembly.  Its
+         decompiler-preserved nullable annotations are intentionally treated
+         as documentation until the source is hand-normalized. -->
+    <NoWarn>$(NoWarn);CS8632</NoWarn>
     <AssemblyName>StrategicAirDefenseSandboxCore</AssemblyName>
     <RootNamespace>StrategicAirDefenseSandbox</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="CompilerCompatibility.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\AircraftLoadoutPresets.cs" Link="AircraftLoadoutPresets.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\InfraredSensors.cs" Link="InfraredSensors.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\InfraredSensorSelfTest.cs" Link="InfraredSensorSelfTest.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\AircraftLoadoutPresetSelfTest.cs" Link="AircraftLoadoutPresetSelfTest.cs" />
     <Compile Include="..\StrategicAirDefenseSandbox\Model.cs" Link="Model.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\BallisticMotorProfiles.cs" Link="BallisticMotorProfiles.cs" />
     <Compile Include="..\StrategicAirDefenseSandbox\DataCatalog.cs" Link="DataCatalog.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\DefinitionCatalog.cs" Link="DefinitionCatalog.cs" />
     <Compile Include="..\StrategicAirDefenseSandbox\NatoSymbology.cs" Link="NatoSymbology.cs" />
     <Compile Include="..\StrategicAirDefenseSandbox\SaveState.cs" Link="SaveState.cs" />
     <Compile Include="..\StrategicAirDefenseSandbox\TerrainProfiles.cs" Link="TerrainProfiles.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\TerrainMapDocuments.cs" Link="TerrainMapDocuments.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\TerrainMapDocumentSelfTest.cs" Link="TerrainMapDocumentSelfTest.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\AircraftFuelFlow.cs" Link="AircraftFuelFlow.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\Logistics.cs" Link="Logistics.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\CommandAssociations.cs" Link="CommandAssociations.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\PowerSystems.cs" Link="PowerSystems.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\UnitEconomy.cs" Link="UnitEconomy.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\BudgetMatch.cs" Link="BudgetMatch.cs" />
+	<Compile Include="..\StrategicAirDefenseSandbox\BudgetTechnologyMatch.cs" Link="BudgetTechnologyMatch.cs" />
+	<Compile Include="..\StrategicAirDefenseSandbox\BudgetScenarioPackages.cs" Link="BudgetScenarioPackages.cs" />
+	<Compile Include="..\StrategicAirDefenseSandbox\BudgetMatchSelfTest.cs" Link="BudgetMatchSelfTest.cs" />
+	<Compile Include="..\StrategicAirDefenseSandbox\BudgetTechnologySelfTest.cs" Link="BudgetTechnologySelfTest.cs" />
     <Compile Include="..\StrategicAirDefenseSandbox\SelfTest.cs" Link="SelfTest.cs" />
     <Compile Include="..\StrategicAirDefenseSandboxEngine\EngineSelfTest.cs" Link="EngineSelfTest.cs" />
   </ItemGroup>

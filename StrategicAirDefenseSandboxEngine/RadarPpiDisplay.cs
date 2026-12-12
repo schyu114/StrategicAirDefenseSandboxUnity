@@ -18,7 +18,10 @@ public sealed partial class RadarPpiDisplay : Control
     private RadarScanPresentation? _scan;
     private IReadOnlyList<RadarContact> _contacts = [];
     private string? _selectedKey;
+    private string? _lockedKey;
     private int? _controllerId;
+    private bool _controllerIsAir;
+    private double _controllerHeadingDegrees;
     private double _sweepEpochSeconds;
     private double _sweepStartBearingDegrees;
     private double _displayRangeKm;
@@ -29,6 +32,12 @@ public sealed partial class RadarPpiDisplay : Control
     public int ContactCount => _contacts.Count;
     public double DisplayRangeKm => _displayRangeKm;
     public string? SelectedContactKey => _selectedKey;
+    public string? LockedContactKey => _lockedKey;
+
+    // 只供同程序集的无界面 UI 回归使用：确认飞机控制台把世界方位转换到
+    // ownship body frame，而不是旋转整个 PPI 容器。返回值是屏幕 PPI 方位。
+    internal double DisplayBearingForSelfTest(double worldBearingDegrees)
+        => ToPpiBearing(DisplayCoreBearing(worldBearingDegrees));
 
     public RadarPpiDisplay()
     {
@@ -39,17 +48,34 @@ public sealed partial class RadarPpiDisplay : Control
 
     public void Present(Unit controller, RadarScanPresentation scan, IReadOnlyList<RadarContact> contacts, string? selectedKey)
     {
-        var controllerChanged = _controllerId != controller.Id;
+        var nextHeading = NormalizeBearing(controller.HeadingDegrees);
+        var controllerChanged = _controllerId != controller.Id
+            || _controllerIsAir != controller.IsAirUnit
+            || Math.Abs(SignedBearing(nextHeading - _controllerHeadingDegrees)) > .01;
         _controllerId = controller.Id;
+        _controllerIsAir = controller.IsAirUnit;
+        _controllerHeadingDegrees = nextHeading;
         _scan = scan;
         _contacts = contacts.ToArray();
         _selectedKey = selectedKey is not null && _contacts.Any(contact => contact.Key == selectedKey) ? selectedKey : null;
+        _lockedKey = null;
+        if (controller.RadarLockStage == RadarLockStage.Locked && controller.RadarLockTargetId is int lockedTargetId)
+        {
+            foreach (var contact in _contacts)
+            {
+                if (contact.UnitId == lockedTargetId)
+                {
+                    _lockedKey = contact.Key;
+                    break;
+                }
+            }
+        }
         _displayRangeKm = ResolveDisplayRange(scan.DisplayRangeKm, _contacts);
 
         if (controllerChanged)
         {
             _sweepEpochSeconds = NowSeconds();
-            _sweepStartBearingDegrees = ToPpiBearing(scan.BeamBearingDegrees);
+            _sweepStartBearingDegrees = ToPpiBearing(DisplayCoreBearing(scan.BeamBearingDegrees));
         }
 
         QueueRedraw();
@@ -66,7 +92,10 @@ public sealed partial class RadarPpiDisplay : Control
         _scan = null;
         _contacts = [];
         _selectedKey = null;
+        _lockedKey = null;
         _controllerId = null;
+        _controllerIsAir = false;
+        _controllerHeadingDegrees = 0;
         _displayRangeKm = 0;
         QueueRedraw();
     }
@@ -131,8 +160,8 @@ public sealed partial class RadarPpiDisplay : Control
             return;
         }
 
-        _selectedKey = closest.Key;
-        ContactSelected?.Invoke(closest.Key);
+        _selectedKey = closest.Value.Key;
+        ContactSelected?.Invoke(closest.Value.Key);
         AcceptEvent();
         QueueRedraw();
     }
@@ -160,10 +189,14 @@ public sealed partial class RadarPpiDisplay : Control
             DrawLine(center + direction * (radius - tickLength), center + direction * radius, new Color(Grid.R, Grid.G, Grid.B, bearing % 90 == 0 ? .9f : .48f), bearing % 90 == 0 ? 1.5f : 1);
         }
 
-        DrawString(ThemeDB.FallbackFont, center + new Vector2(0, -radius - 2), "N", HorizontalAlignment.Center, 18, 12, Sweep);
-        DrawString(ThemeDB.FallbackFont, center + new Vector2(radius + 3, 5), "E", HorizontalAlignment.Left, 18, 12, Sweep);
-        DrawString(ThemeDB.FallbackFont, center + new Vector2(0, radius + 13), "S", HorizontalAlignment.Center, 18, 12, Sweep);
-        DrawString(ThemeDB.FallbackFont, center + new Vector2(-radius - 18, 5), "W", HorizontalAlignment.Left, 18, 12, Sweep);
+        var topLabel = _controllerIsAir ? "F" : "N";
+        var rightLabel = _controllerIsAir ? "R" : "E";
+        var bottomLabel = _controllerIsAir ? "B" : "S";
+        var leftLabel = _controllerIsAir ? "L" : "W";
+        DrawString(ThemeDB.FallbackFont, center + new Vector2(0, -radius - 2), topLabel, HorizontalAlignment.Center, 18, 12, Sweep);
+        DrawString(ThemeDB.FallbackFont, center + new Vector2(radius + 3, 5), rightLabel, HorizontalAlignment.Left, 18, 12, Sweep);
+        DrawString(ThemeDB.FallbackFont, center + new Vector2(0, radius + 13), bottomLabel, HorizontalAlignment.Center, 18, 12, Sweep);
+        DrawString(ThemeDB.FallbackFont, center + new Vector2(-radius - 18, 5), leftLabel, HorizontalAlignment.Left, 18, 12, Sweep);
     }
 
     private void DrawSweep(Vector2 center, float radius, double sweepBearing)
@@ -181,7 +214,7 @@ public sealed partial class RadarPpiDisplay : Control
     private void DrawContact(Vector2 center, float radius, double sweepBearing, RadarContact contact)
     {
         var point = ContactPosition(center, radius, contact);
-        var contactBearing = ToPpiBearing(contact.BearingDegrees);
+		var contactBearing = ToPpiBearing(DisplayCoreBearing(contact.DisplayBearingDegrees));
         var sinceSweep = NormalizeBearing(sweepBearing - contactBearing);
         var phosphor = .16 + .84 * Math.Pow(1 - sinceSweep / 360.0, 1.65);
         var inBeam = Math.Abs(SignedBearing(sweepBearing - contactBearing)) <= Math.Max(3, (_scan?.BeamWidthDegrees ?? 12) / 2);
@@ -189,6 +222,15 @@ public sealed partial class RadarPpiDisplay : Control
         var alpha = (float)Math.Clamp((inBeam ? 1.0 : phosphor) * ageFade, .16, 1.0);
         var color = ContactColor(contact);
         color = new Color(color.R, color.G, color.B, alpha);
+
+        // Selection only marks a contact.  A genuine radar lock is a separate state:
+        // draw the center-to-contact line only while the controller still reports the
+        // same locked entity.  Present() recomputes _lockedKey every refresh, so a
+        // broken/lost lock removes the line immediately instead of leaving stale UI.
+        if (contact.Key == _lockedKey)
+        {
+            DrawLine(center, point, new Color(1.0f, .25f, .18f, .92f), 1.8f, true);
+        }
 
         if (contact.IsBallistic)
         {
@@ -216,8 +258,13 @@ public sealed partial class RadarPpiDisplay : Control
 
     private Vector2 ContactPosition(Vector2 center, float radius, RadarContact contact)
     {
-        var scale = (float)Math.Clamp(contact.RangeKm / Math.Max(1, _displayRangeKm), 0, .96);
-        return center + DirectionForPpiBearing(ToPpiBearing(contact.BearingDegrees)) * radius * scale;
+        // RWR/ESM-only contacts have bearing but deliberately no range/position.  Put
+        // those cues on the outer bearing ring instead of treating the unknown value as
+        // 0 km and drawing them at ownship.  Radar/DataLink contacts retain true scale.
+		var scale = contact.IsPassiveSensorContact || !contact.HasPrecisePosition
+			? .92f
+			: (float)Math.Clamp(contact.DisplayDistanceKm / Math.Max(1, _displayRangeKm), 0, .96);
+		return center + DirectionForPpiBearing(ToPpiBearing(DisplayCoreBearing(contact.DisplayBearingDegrees))) * radius * scale;
     }
 
     private double CurrentSweepBearingDegrees()
@@ -235,7 +282,11 @@ public sealed partial class RadarPpiDisplay : Control
 
     private static double ResolveDisplayRange(double nominalRangeKm, IReadOnlyList<RadarContact> contacts)
     {
-        var farthestTrack = contacts.Count == 0 ? 0 : contacts.Max(contact => contact.RangeKm);
+		var farthestTrack = contacts
+			.Where(contact => contact.HasPreciseRange && double.IsFinite(contact.DisplayDistanceKm))
+			.Select(contact => contact.DisplayDistanceKm)
+            .DefaultIfEmpty(0)
+            .Max();
         var range = Math.Max(10, Math.Max(nominalRangeKm, farthestTrack));
         var step = range <= 100 ? 25 : range <= 400 ? 50 : 100;
         return Math.Ceiling(range / step) * step;
@@ -260,6 +311,11 @@ public sealed partial class RadarPpiDisplay : Control
         var radians = Mathf.DegToRad((float)bearingDegrees - 90);
         return new Vector2(Mathf.Cos(radians), Mathf.Sin(radians));
     }
+
+    private double DisplayCoreBearing(double worldBearingDegrees)
+        => _controllerIsAir
+            ? NormalizeBearing(worldBearingDegrees - _controllerHeadingDegrees)
+            : NormalizeBearing(worldBearingDegrees);
 
     private static double ToPpiBearing(double simulationBearingDegrees) => NormalizeBearing(simulationBearingDegrees + 90);
     private static double NowSeconds() => Time.GetTicksMsec() / 1000.0;

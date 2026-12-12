@@ -186,19 +186,27 @@ public sealed class ParameterEditorDialog : Form
 
 public sealed class LoadoutEditorDialog : Form
 {
+	private sealed record LoadoutPresetChoice(LoadoutPreset Preset)
+	{
+		public override string ToString() => $"{Preset.Name} — {Preset.Id}";
+	}
+
     private readonly Unit _unit;
     private readonly bool _sandbox;
+    private readonly SimulationContentCatalog _catalog;
     private readonly ComboBox _weaponPicker;
+    private readonly ComboBox _presetPicker = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly NumericUpDown _count;
     private readonly ListBox _mounted;
     private readonly CheckBox _experimental;
     private readonly Label _capacity;
     private readonly Dictionary<string, int> _entries;
 
-    public LoadoutEditorDialog(Unit unit, bool sandbox)
+    public LoadoutEditorDialog(Unit unit, bool sandbox, SimulationContentCatalog? catalog = null)
     {
         _unit = unit;
         _sandbox = sandbox;
+        _catalog = catalog ?? SimulationContentCatalog.BuiltIn;
         _entries = unit.Loadout.ToDictionary(mounted => mounted.Definition.Id, mounted => mounted.RemainingCount, StringComparer.OrdinalIgnoreCase);
 
         Text = $"编辑挂载 · {unit.Label}";
@@ -255,6 +263,30 @@ public sealed class LoadoutEditorDialog : Form
         editRow.Controls.Add(set, 2, 0);
         editRow.Controls.Add(remove, 3, 0);
 
+        var presetRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 39,
+            Padding = new Padding(14, 4, 14, 4),
+            ColumnCount = 2,
+            BackColor = BackColor
+        };
+        presetRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 76));
+        presetRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 24));
+        _presetPicker.Name = "loadoutPresetPicker";
+        _presetPicker.BackColor = Color.FromArgb(42, 54, 72);
+        _presetPicker.ForeColor = Color.White;
+        var loadPreset = Button("载入到编辑器");
+        loadPreset.Dock = DockStyle.Fill;
+        loadPreset.Name = "loadoutPresetApply";
+        loadPreset.Click += (_, _) =>
+        {
+            if (!TryLoadSelectedPreset(out string reason))
+                MessageBox.Show(this, reason, "挂载预设未载入", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        };
+        presetRow.Controls.Add(_presetPicker, 0, 0);
+        presetRow.Controls.Add(loadPreset, 1, 0);
+
         _mounted = new ListBox
         {
             Dock = DockStyle.Fill,
@@ -295,24 +327,71 @@ public sealed class LoadoutEditorDialog : Form
         Controls.Add(_mounted);
         Controls.Add(_capacity);
         Controls.Add(editRow);
+        Controls.Add(presetRow);
         Controls.Add(_experimental);
         Controls.Add(heading);
         Controls.Add(buttons);
         AcceptButton = apply;
         CancelButton = cancel;
+        RefreshPresetPicker();
         RefreshPicker();
         RefreshMounted();
+    }
+
+    internal bool TryLoadSelectedPreset(out string reason)
+    {
+        if (_presetPicker.SelectedItem is not LoadoutPresetChoice choice)
+        {
+            reason = "请先选择一个挂载预设。";
+            return false;
+        }
+
+        var candidate = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (LoadoutEntry entry in choice.Preset.Entries)
+        {
+            if (entry is null || string.IsNullOrWhiteSpace(entry.WeaponId) || entry.Count < 0 || entry.Count > 10_000)
+            {
+                reason = $"挂载预设 {choice.Preset.Id} 包含无效武器条目。";
+                return false;
+            }
+            if (entry.Count == 0)
+                continue;
+            if (!_catalog.TryGetWeapon(entry.WeaponId, out _))
+            {
+                reason = $"当前内容目录中不存在预设武器 {entry.WeaponId}。";
+                return false;
+            }
+            candidate[entry.WeaponId] = entry.Count;
+        }
+
+        _entries.Clear();
+        foreach ((string weaponId, int count) in candidate)
+            _entries.Add(weaponId, count);
+        RefreshMounted();
+        reason = string.Empty;
+        return true;
+    }
+
+    private void RefreshPresetPicker()
+    {
+        _presetPicker.BeginUpdate();
+        _presetPicker.Items.Clear();
+        foreach (LoadoutPreset preset in _catalog.GetLoadoutPresets(_unit.Definition))
+            _presetPicker.Items.Add(new LoadoutPresetChoice(preset));
+        _presetPicker.EndUpdate();
+        if (_presetPicker.Items.Count > 0)
+            _presetPicker.SelectedIndex = 0;
     }
 
     private IEnumerable<WeaponDefinition> AllowedWeapons()
     {
         if (_sandbox && _experimental.Checked)
         {
-            return DataCatalog.Weapons.Where(weapon => weapon.Role != WeaponRole.Ballistic);
+            return _catalog.Weapons.Where(weapon => weapon.Role != WeaponRole.Ballistic);
         }
 
         return _unit.Definition.CompatibleWeaponIds
-            .Select(id => DataCatalog.TryGetWeapon(id, out var weapon) ? weapon : null)
+            .Select(id => _catalog.TryGetWeapon(id, out var weapon) ? weapon : null)
             .Where(weapon => weapon is not null)!;
     }
 
@@ -386,7 +465,7 @@ public sealed class LoadoutEditorDialog : Form
         _mounted.Items.Clear();
         foreach (var entry in _entries.OrderBy(entry => entry.Key))
         {
-            if (DataCatalog.TryGetWeapon(entry.Key, out var weapon))
+            if (_catalog.TryGetWeapon(entry.Key, out var weapon))
             {
                 _mounted.Items.Add(new LoadoutRow(weapon, entry.Value));
             }
@@ -418,7 +497,7 @@ public sealed class LoadoutEditorDialog : Form
 
     private sealed record LoadoutRow(WeaponDefinition Weapon, int Count)
     {
-        public override string ToString() => $"{Weapon.Name} × {Count}    · {Weapon.Role} · {Weapon.RangeKm:0} km · {Weapon.Guidance}";
+        public override string ToString() => $"{Weapon.Name} × {Count}    · {Weapon.Role} · {SimulationWorld.FormatDistance(Weapon.RangeKm)} · {Weapon.Guidance}";
     }
 
     private static Button Button(string text) => new()

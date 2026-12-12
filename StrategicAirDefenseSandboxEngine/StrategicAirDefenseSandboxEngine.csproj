@@ -6,14 +6,35 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>StrategicAirDefenseSandbox</RootNamespace>
     <AssemblyName>StrategicAirDefenseSandboxEngine</AssemblyName>
+    <!-- The shared Model.cs is recovered from the verified production core;
+         preserve its nullable annotations without treating decompiler flow
+         metadata as runtime diagnostics until the source is hand-normalized. -->
+    <NoWarn>$(NoWarn);CS8632</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="..\StrategicAirDefenseSandbox\Model.cs" Link="Core\Model.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\BallisticMotorProfiles.cs" Link="Core\BallisticMotorProfiles.cs" />
     <Compile Include="..\StrategicAirDefenseSandbox\DataCatalog.cs" Link="Core\DataCatalog.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\DefinitionCatalog.cs" Link="Core\DefinitionCatalog.cs" />
     <Compile Include="..\StrategicAirDefenseSandbox\SaveState.cs" Link="Core\SaveState.cs" />
     <Compile Include="..\StrategicAirDefenseSandbox\NatoSymbology.cs" Link="Core\NatoSymbology.cs" />
     <Compile Include="..\StrategicAirDefenseSandbox\SelfTest.cs" Link="Core\SelfTest.cs" />
     <Compile Include="..\StrategicAirDefenseSandbox\TerrainProfiles.cs" Link="Core\TerrainProfiles.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\TerrainMapDocuments.cs" Link="Core\TerrainMapDocuments.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\AircraftFuelFlow.cs" Link="Core\AircraftFuelFlow.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\Logistics.cs" Link="Core\Logistics.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\CommandAssociations.cs" Link="Core\CommandAssociations.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\UnitEconomy.cs" Link="Core\UnitEconomy.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\BudgetMatch.cs" Link="Core\BudgetMatch.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\BudgetScenarioPackages.cs" Link="Core\BudgetScenarioPackages.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\BudgetMatchSelfTest.cs" Link="Core\BudgetMatchSelfTest.cs" />
+    <Compile Include="..\StrategicAirDefenseSandbox\TerrainMapDocumentSelfTest.cs" Link="Core\TerrainMapDocumentSelfTest.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 与 Unity 核心库保持一致：离线 DEM 是运行时资源，而不仅是编辑器里的源文件。 -->
+    <EmbeddedResource Include="..\StrategicAirDefenseSandboxCore\Terrain\*.dem">
+      <LogicalName>StrategicAirDefenseSandbox.Terrain.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 </Project>

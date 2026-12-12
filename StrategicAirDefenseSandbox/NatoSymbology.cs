@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace StrategicAirDefenseSandbox;
 
 /// <summary>
@@ -33,18 +35,35 @@ public static class NatoSymbology
 
     private static readonly HashSet<string> AirborneElectronicWarfareAircraft = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ea18g"
+        "ea18g", "ea6b", "ea37b"
     };
+
+    private static readonly ConditionalWeakTable<UnitDefinition, DefinitionSymbolPair> DefinitionSymbols = new();
 
     public static NatoSymbolInfo ForUnit(Unit unit) => ForDefinition(unit.Definition, unit.Faction);
 
     public static NatoSymbolInfo ForDefinition(UnitDefinition definition, Faction faction = Faction.Defender)
+    {
+        return DefinitionSymbols.GetValue(definition, static cachedDefinition => new DefinitionSymbolPair(cachedDefinition))
+            .ForFaction(faction);
+    }
+
+    private static NatoSymbolInfo CreateDefinitionSymbol(UnitDefinition definition, Faction faction)
     {
         return definition.Kind switch
         {
             UnitKind.Headquarters => Create(
                 faction, 10, "110000", "指挥与控制（HQ 标志）", NatoFrameKind.LandUnit,
                 NatoGraphicKind.CommandAndControl, headquarters: true),
+            UnitKind.CommandVehicle => Create(
+                faction, 10, "110000", "指挥与控制车辆", NatoFrameKind.LandUnit,
+                NatoGraphicKind.CommandAndControl),
+            UnitKind.CommunicationsVehicle => Create(
+                faction, 10, "110000", "通信 / 数据链中继车辆", NatoFrameKind.LandUnit,
+                NatoGraphicKind.CommandAndControl),
+            UnitKind.LogisticsVehicle => Create(
+                faction, 10, "120000", "后勤 / 运输保障车辆", NatoFrameKind.LandEquipment,
+                NatoGraphicKind.Logistics),
             UnitKind.Airport => Create(
                 faction, 20, "120100", "航空设施 / 机场", NatoFrameKind.LandEquipment,
                 NatoGraphicKind.Airport),
@@ -110,6 +129,7 @@ public static class NatoSymbology
             WeaponRole.SurfaceToAir => (2, 1, "空中导弹 / 地面发射 / 对空"),
             WeaponRole.AirToAir => (1, 1, "空中导弹 / 空中发射 / 对空"),
             WeaponRole.AirToGround => (1, 2, "空中导弹 / 空中发射 / 对地"),
+            WeaponRole.AntiRadiation => (1, 2, "空中导弹 / 空中发射 / 反辐射"),
             WeaponRole.AntiShip => (3, 2, "反舰导弹 / 海面目标"),
             WeaponRole.Torpedo => (3, 3, "鱼雷 / 反潜武器"),
             _ => (0, 0, "空中导弹")
@@ -213,6 +233,20 @@ public static class NatoSymbology
         }
         return sidc;
     }
+
+    private sealed class DefinitionSymbolPair
+    {
+        private readonly NatoSymbolInfo _defender;
+        private readonly NatoSymbolInfo _attacker;
+
+        public DefinitionSymbolPair(UnitDefinition definition)
+        {
+            _defender = CreateDefinitionSymbol(definition, Faction.Defender);
+            _attacker = CreateDefinitionSymbol(definition, Faction.Attacker);
+        }
+
+        public NatoSymbolInfo ForFaction(Faction faction) => faction == Faction.Defender ? _defender : _attacker;
+    }
 }
 
 public enum NatoFrameKind
@@ -233,6 +267,7 @@ public enum NatoGraphicKind
     AirDefenseGun,
     Radar,
     ElectronicWarfare,
+    Logistics,
     SurfaceToSurfaceMissileLauncher,
     Airport,
     FixedWingAttack,

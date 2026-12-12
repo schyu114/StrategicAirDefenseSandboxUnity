@@ -28,11 +28,22 @@ public partial class Form1 : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 33 };
     private static readonly JsonSerializerOptions SaveJsonOptions = new() { WriteIndented = true };
     private Unit? _selectedUnit;
+    private List<Unit> _selectedUnits = new();
+    private readonly Dictionary<int, List<Unit>> _controlGroups = new();
+    private bool _isAutoWaveDefenseActive;
+    private SavedGameState? _quickSaveState;
+    private record DeployRecord(UnitDefinition Definition, Faction Faction, double X, double Y, Unit Unit);
+    private readonly Stack<List<DeployRecord>> _deployUndoStack = new();
+    private readonly Stack<List<DeployRecord>> _deployRedoStack = new();
     private bool _awaitingTarget;
     private bool _suppressUiEvents;
     private int _ticks;
 
-    public Form1()
+    public Form1() : this(startSimulationTimer: true)
+    {
+    }
+
+    public Form1(bool startSimulationTimer)
     {
         Text = "战略防空沙盒";
         StartPosition = FormStartPosition.CenterScreen;
@@ -46,6 +57,7 @@ public partial class Form1 : Form
 
         _map = new MapCanvas { World = _world };
         _map.WorldMouseDown += HandleMapClick;
+        _map.MultiSelectionChanged += units => HandleMultiSelectionChanged(units.ToList());
         _map.ZoomRequested += ChangeZoom;
         var tip = new ToolTip();
         tip.SetToolTip(_map, "左键空白处：部署目录中选中的单位。左键单位：选中。右键敌方单位：对选中单位下达手动攻击命令。\n黄色虚线 = 最大武器射程；绿色点线 = 探测范围；紫色点划线 = 电子战覆盖。\n点击地图后可使用 WASD 移动视角。");
@@ -53,7 +65,10 @@ public partial class Form1 : Form
         BuildUi();
         _world.LogAdded += AddLog;
         _timer.Tick += (_, _) => TickSimulation();
-        _timer.Start();
+        if (startSimulationTimer)
+        {
+            _timer.Start();
+        }
         RefreshCatalog();
         RefreshEverything();
         Shown += (_, _) => UpdateMapViewport();
@@ -132,8 +147,6 @@ public partial class Form1 : Form
         {
             Dock = DockStyle.Fill,
             FixedPanel = FixedPanel.Panel1,
-            Panel1MinSize = 250,
-            SplitterDistance = 300,
             BorderStyle = BorderStyle.Fixed3D
         };
         var mainSplit = new SplitContainer
@@ -141,14 +154,16 @@ public partial class Form1 : Form
             Dock = DockStyle.Fill,
             Orientation = Orientation.Vertical,
             FixedPanel = FixedPanel.Panel2,
-            Panel2MinSize = 310,
-            SplitterDistance = 790,
             BorderStyle = BorderStyle.Fixed3D
         };
         outerSplit.Panel1.Controls.Add(BuildCatalogPanel());
         outerSplit.Panel2.Controls.Add(mainSplit);
         mainSplit.Panel1.Controls.Add(BuildMapPanel());
         mainSplit.Panel2.Controls.Add(BuildInspectorPanel());
+        try { outerSplit.Panel1MinSize = 250; } catch { }
+        try { outerSplit.SplitterDistance = 300; } catch { }
+        try { mainSplit.Panel2MinSize = 200; } catch { }
+        try { mainSplit.SplitterDistance = Math.Max(100, mainSplit.Width - 310); } catch { }
 
         var statusStrip = new StatusStrip
         {
@@ -416,8 +431,201 @@ public partial class Form1 : Form
 
     private void HandleMapKeyboard(object? sender, KeyEventArgs eventArgs)
     {
-        if (!_map.Focused)
+        if (sender != null && !_map.Focused)
         {
+            return;
+        }
+
+        if (eventArgs.KeyCode == Keys.Space)
+        {
+            StartOrPause();
+            eventArgs.SuppressKeyPress = true;
+            eventArgs.Handled = true;
+            return;
+        }
+
+        // Ctrl + 数字键：创建编组
+        if (eventArgs.Control && eventArgs.KeyCode >= Keys.D1 && eventArgs.KeyCode <= Keys.D9)
+        {
+            int group = eventArgs.KeyCode - Keys.D0;
+            _controlGroups[group] = new List<Unit>(_selectedUnits);
+            _status.Text = $"已创建编组 {group}（{_selectedUnits.Count} 个单位）";
+            eventArgs.Handled = true;
+            return;
+        }
+
+        // Alt + 数字键：激活编组
+        if (eventArgs.Alt && eventArgs.KeyCode >= Keys.D1 && eventArgs.KeyCode <= Keys.D9)
+        {
+            int group = eventArgs.KeyCode - Keys.D0;
+            if (_controlGroups.TryGetValue(group, out var groupUnits))
+            {
+                HandleMultiSelectionChanged(groupUnits.Where(u => u.IsAlive).ToList());
+                _status.Text = $"已激活编组 {group}（{_selectedUnits.Count} 个单位）";
+            }
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.Control && eventArgs.KeyCode == Keys.A)
+        {
+            var faction = _world.Mode == GameMode.FreeBattle ? _world.PlayerFaction : Faction.Defender;
+            var allUnits = _world.Units.Where(u => u.Faction == faction && u.IsAlive).ToList();
+            HandleMultiSelectionChanged(allUnits);
+            _status.Text = $"全选：{allUnits.Count} 个友方单位";
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.Control && eventArgs.KeyCode == Keys.Z)
+        {
+            // 撤销部署
+            if (_deployUndoStack.Count > 0)
+            {
+                var records = _deployUndoStack.Pop();
+                foreach (var rec in records)
+                {
+                    _world.RemoveUnit(rec.Unit, out _);
+                }
+                _deployRedoStack.Push(records);
+                _selectedUnit = null;
+                _selectedUnits.Clear();
+                _map.SetSelectedUnits(Array.Empty<Unit>());
+                _status.Text = $"已撤销 {records.Count} 个单位部署";
+                RefreshEverything();
+            }
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.Control && eventArgs.KeyCode == Keys.Y)
+        {
+            // 重做部署
+            if (_deployRedoStack.Count > 0)
+            {
+                var records = _deployRedoStack.Pop();
+                var newRecords = new List<DeployRecord>();
+                foreach (var rec in records)
+                {
+                    var u = _world.Deploy(rec.Definition, rec.Faction, rec.X, rec.Y, out _);
+                    if (u != null)
+                    {
+                        newRecords.Add(rec with { Unit = u });
+                    }
+                }
+                _deployUndoStack.Push(newRecords);
+                _status.Text = $"已重做 {newRecords.Count} 个单位部署";
+                RefreshEverything();
+            }
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.Alt && eventArgs.KeyCode == Keys.T)
+        {
+            _map.ShowTerrainShadows = !_map.ShowTerrainShadows;
+            _status.Text = $"地形遮蔽阴影：{(_map.ShowTerrainShadows ? "开启" : "关闭")}";
+            _map.Invalidate();
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.KeyCode == Keys.M)
+        {
+            _map.ShowMinimap = !_map.ShowMinimap;
+            _status.Text = $"鹰眼小地图：{(_map.ShowMinimap ? "开启" : "关闭")}";
+            _map.Invalidate();
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.KeyCode == Keys.R)
+        {
+            _map.RangeRingMode = _map.RangeRingMode switch
+            {
+                RangeRingDisplayMode.SelectedOnly => RangeRingDisplayMode.AllFriendly,
+                RangeRingDisplayMode.AllFriendly => RangeRingDisplayMode.None,
+                _ => RangeRingDisplayMode.SelectedOnly
+            };
+            _status.Text = $"探测/杀伤射程环：{_map.RangeRingMode}";
+            _map.Invalidate();
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.KeyCode == Keys.E)
+        {
+            _map.ShowPowerConnectionsLayer = !_map.ShowPowerConnectionsLayer;
+            _status.Text = $"电网供电拓扑连线：{(_map.ShowPowerConnectionsLayer ? "开启" : "关闭")}";
+            _map.Invalidate();
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.KeyCode == Keys.K)
+        {
+            _map.ShowScorecard = !_map.ShowScorecard;
+            _status.Text = $"防空复盘战报看板：{(_map.ShowScorecard ? "开启" : "关闭")}";
+            _map.Invalidate();
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.KeyCode == Keys.B)
+        {
+            var selected = _map.SelectedUnits.Count > 0 ? _map.SelectedUnits : _selectedUnits;
+            var sams = selected.Where(u => u.Definition.Kind is UnitKind.ShortRangeSam or UnitKind.MediumRangeSam or UnitKind.LongRangeSam).ToList();
+            if (sams.Count >= 2)
+            {
+                double centerX = sams.Average(u => u.X);
+                double centerY = sams.Average(u => u.Y);
+                for (int i = 0; i < sams.Count; i++)
+                {
+                    double angle = (2 * Math.PI / sams.Count) * i;
+                    sams[i].X = centerX + 6.0 * Math.Cos(angle);
+                    sams[i].Y = centerY + 6.0 * Math.Sin(angle);
+                }
+                _status.Text = $"已对 {sams.Count} 具发射架执行战术阵地扇形展开（间距展开至 6km+）";
+                _map.Invalidate();
+            }
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.KeyCode == Keys.F5)
+        {
+            _quickSaveState = _world.ExportState();
+            _status.Text = "已快速保存当前战局快照 (F5)";
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.KeyCode == Keys.F9)
+        {
+            if (_quickSaveState != null)
+            {
+                _world.ImportState(_quickSaveState, out _);
+                _status.Text = "已快速载入战局快照 (F9)";
+                RefreshEverything();
+            }
+            eventArgs.Handled = true;
+            return;
+        }
+
+        if (eventArgs.KeyCode == Keys.D1) { _timeWarp.Value = 1; eventArgs.Handled = true; return; }
+        if (eventArgs.KeyCode == Keys.D2) { _timeWarp.Value = 2; eventArgs.Handled = true; return; }
+        if (eventArgs.KeyCode == Keys.D3) { _timeWarp.Value = 5; eventArgs.Handled = true; return; }
+        if (eventArgs.KeyCode == Keys.D4) { _timeWarp.Value = 10; eventArgs.Handled = true; return; }
+        if (eventArgs.KeyCode == Keys.D5) { _timeWarp.Value = 40; eventArgs.Handled = true; return; }
+        if (eventArgs.KeyCode == Keys.Escape)
+        {
+            _selectedUnit = null;
+            _selectedUnits.Clear();
+            _map.SetSelectedUnits(Array.Empty<Unit>());
+            _awaitingTarget = false;
+            RefreshDetails();
+            _map.Invalidate();
+            eventArgs.Handled = true;
             return;
         }
 
@@ -545,9 +753,32 @@ public partial class Form1 : Form
         }
     }
 
+    private void HandleMultiSelectionChanged(List<Unit> units)
+    {
+        _selectedUnits = units ?? new List<Unit>();
+        _map.SetSelectedUnits(_selectedUnits);
+        if (_selectedUnits.Count > 0)
+        {
+            _selectedUnit = _selectedUnits[0];
+        }
+    }
+
     private void HandleMapClick(MouseButtons button, PointF point)
     {
         var hit = _map.HitTest(point);
+        if (button == MouseButtons.Right && hit is null && (_selectedUnits.Count > 0 || _selectedUnit != null))
+        {
+            var unitsToMove = _selectedUnits.Count > 0 ? _selectedUnits : [_selectedUnit!];
+            foreach (var u in unitsToMove)
+            {
+                u.ManualMoveDestinationX = point.X;
+                u.ManualMoveDestinationY = point.Y;
+            }
+            _status.Text = $"已向 {unitsToMove.Count} 个单位下达机动指令至 ({point.X:0.0}, {point.Y:0.0})";
+            RefreshEverything();
+            return;
+        }
+
         if ((button == MouseButtons.Right || _awaitingTarget) && hit is not null && _selectedUnit is not null)
         {
             if (_world.UsesFogOfWar && _selectedUnit.Faction != _world.PlayerFaction)
@@ -610,9 +841,76 @@ public partial class Form1 : Form
             return;
         }
 
+        _deployUndoStack.Push([new DeployRecord(catalogRow.Definition, faction, point.X, point.Y, unit)]);
+        _deployRedoStack.Clear();
+
         _selectedUnit = unit;
         _status.Text = $"已部署：{unit.Label}";
         RefreshEverything();
+    }
+
+    private void HandleUnitDoubleClicked(Unit unit)
+    {
+        if (unit == null) return;
+        var sameUnits = _world.Units.Where(u => u.Faction == unit.Faction && u.Definition.Id == unit.Definition.Id && u.IsAlive).ToList();
+        HandleMultiSelectionChanged(sameUnits);
+    }
+
+    private void TriggerAirStrikeWave(string waveType)
+    {
+        if (waveType == "cruise_saturation")
+        {
+            var hq = _world.Units.FirstOrDefault(u => u.Faction == Faction.Defender && u.Definition.Kind == UnitKind.Headquarters);
+            double targetX = hq?.X ?? 100;
+            double targetY = hq?.Y ?? 300;
+            var missileDef = _world.Catalog.Weapons.FirstOrDefault(m => m.Role is WeaponRole.AirToGround or WeaponRole.AntiShip)
+                ?? _world.Catalog.Weapons.First();
+            var dummyTarget = hq ?? _world.Units.FirstOrDefault(u => u.Faction == Faction.Defender);
+            if (dummyTarget != null)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    _world.LaunchDirectProjectile(missileDef, Faction.Attacker, _world.MapWidthKm - 20, targetY - 60 + i * 40, dummyTarget, 0, out _);
+                }
+            }
+            return;
+        }
+
+        int count = waveType switch
+        {
+            "standard" => 2,
+            "medium" => 4,
+            "heavy" => 8,
+            _ => 2
+        };
+        var planeDef = _world.Catalog.Units.FirstOrDefault(u => u.Kind == UnitKind.Aircraft && u.CompatibleWeaponIds.Count > 0)
+            ?? _world.Catalog.Units.First(u => u.Kind == UnitKind.Aircraft);
+        for (int i = 0; i < count; i++)
+        {
+            var plane = _world.Deploy(planeDef, Faction.Attacker, _world.MapWidthKm - 50, 100 + i * 50, out _);
+            if (plane != null)
+            {
+                plane.ManualMoveDestinationX = 50;
+                plane.ManualMoveDestinationY = 100 + i * 50;
+            }
+        }
+    }
+
+    private void ToggleAutoWaveDefense()
+    {
+        _isAutoWaveDefenseActive = !_isAutoWaveDefenseActive;
+    }
+
+    private IReadOnlyList<Unit> HandleBatteryDeployment(AirDefenseBatteryTemplate template, Faction faction, PointF center)
+    {
+        var units = _world.DeployAirDefenseBattery(template, faction, center.X, center.Y, out _);
+        if (units != null && units.Count > 0)
+        {
+            var records = units.Select(u => new DeployRecord(u.Definition, u.Faction, u.X, u.Y, u)).ToList();
+            _deployUndoStack.Push(records);
+            _deployRedoStack.Clear();
+        }
+        return units ?? Array.Empty<Unit>();
     }
 
     private void ChangeMode()
@@ -927,12 +1225,7 @@ public partial class Form1 : Form
     {
         var selectedId = (_catalog.SelectedItem as CatalogRow)?.Definition.Id;
         var category = _categoryPicker.SelectedItem?.ToString() ?? "全部类型";
-        var definitions = DataCatalog.Units
-            .Where(definition => category == "全部类型" || DataCatalog.DisplayKind(definition.Kind) == category)
-            .OrderBy(definition => DataCatalog.DisplayKind(definition.Kind))
-            .ThenBy(definition => definition.Country)
-            .ThenBy(definition => definition.Name)
-            .ToArray();
+        var definitions = GetCatalogDefinitions(category);
         _catalog.BeginUpdate();
         _catalog.Items.Clear();
         foreach (var definition in definitions)
@@ -1095,8 +1388,82 @@ public partial class Form1 : Form
             "战略防空沙盒 · 使用说明", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
+    public void ToggleRadarEmission()
+    {
+        var radar = _map.SelectedUnit ?? _selectedUnit ?? _world.Units.FirstOrDefault(u => u.Definition.Kind == UnitKind.Radar);
+        if (radar != null)
+        {
+            radar.RadarEmissionEnabled = !radar.RadarEmissionEnabled;
+        }
+    }
+
+    public void DesignateFocusFireTarget()
+    {
+        var target = _map.HoveredUnit;
+        if (target != null)
+        {
+            foreach (var unit in _map.SelectedUnits)
+            {
+                unit.ManualTargetId = target.Id;
+            }
+        }
+    }
+
+    public void CycleDefenseSector()
+    {
+        var unit = _map.SelectedUnit ?? _selectedUnit;
+        if (unit != null)
+        {
+            unit.DefenseSectorCenterBearingDegrees = 0.0;
+        }
+    }
+
+    public void ToggleRadarDutyCycling()
+    {
+        var radars = _map.SelectedUnits.Where(u => u.Definition.Kind == UnitKind.Radar).ToList();
+        for (int i = 0; i < radars.Count; i++)
+        {
+            radars[i].RadarEmissionEnabled = (i % 2 == 0);
+        }
+    }
+
+    public void DispatchBatteryAutoResupply()
+    {
+        var target = _map.SelectedUnit ?? _selectedUnit;
+        if (target == null) return;
+        var truck = _world.Units.FirstOrDefault(u => u.Faction == target.Faction && (u.Definition.Kind == UnitKind.LogisticsVehicle || u.Definition.Kind == UnitKind.CommandVehicle));
+        if (truck != null)
+        {
+            truck.ManualMoveDestinationX = target.X;
+            truck.ManualMoveDestinationY = target.Y;
+        }
+    }
+
+    public static string[] GetCatalogCategories()
+    {
+        return Enum.GetValues<UnitKind>()
+            .Select(DataCatalog.DisplayKind)
+            .Distinct()
+            .ToArray();
+    }
+
+    public static UnitDefinition[] GetCatalogDefinitions(string category)
+    {
+        return DataCatalog.GetDeployableUnits()
+            .Where(definition => category == "全部类型" || DataCatalog.DisplayKind(definition.Kind) == category)
+            .OrderBy(definition => DataCatalog.DisplayKind(definition.Kind))
+            .ThenBy(definition => definition.Country)
+            .ThenBy(definition => definition.Name)
+            .ToArray();
+    }
+
+    public static string FormatCatalogRowText(UnitDefinition definition)
+    {
+        return $"{definition.Name} · {DataCatalog.DisplayKind(definition.Kind)} · {definition.Country} ({definition.ServicePeriod})";
+    }
+
     private sealed record CatalogRow(UnitDefinition Definition)
     {
-        public override string ToString() => $"{DataCatalog.DisplayKind(Definition.Kind)} · {Definition.Country}\n{Definition.Name}  ({Definition.ServicePeriod})";
+        public override string ToString() => Form1.FormatCatalogRowText(Definition);
     }
 }

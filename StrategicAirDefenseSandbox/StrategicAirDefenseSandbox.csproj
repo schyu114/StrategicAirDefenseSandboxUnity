@@ -6,10 +6,27 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Release/checkpoint outputs live below this project and are not source inputs. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);build/**</DefaultItemExcludes>
     <AssemblyName>战略防空沙盒</AssemblyName>
     <RootNamespace>StrategicAirDefenseSandbox</RootNamespace>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- See the shared recovered core model for the nullable-annotation note. -->
+    <NoWarn>$(NoWarn);CS8632</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 复用共享核心的生产压力入口；桌面无界面诊断不创建第二套仿真状态。 -->
+    <Compile Include="..\StrategicAirDefenseSandboxEngine\EngineSelfTest.cs" Link="EngineSelfTest.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 桌面端同样必须把离线 DEM 嵌入最终程序集；否则 EngineSelfTest/存档加载会
+         在没有 Godot 项目资源目录时把合法战场误判为“高程数据不可用”。 -->
+    <EmbeddedResource Include="..\StrategicAirDefenseSandboxCore\Terrain\*.dem">
+      <LogicalName>StrategicAirDefenseSandbox.Terrain.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
 
 </Project>

@@ -1,0 +1,28 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!--
+    Unity 6000.6 runtime-variant compilation uses the exact Input System DLL
+    bundled with a Unity 6000.6 Player when the Editor has not generated
+    Library/ScriptAssemblies/Unity.InputSystem.dll. This file is imported only
+    through CustomAfterMicrosoftCommonTargets by the isolated compile runner.
+  -->
+  <PropertyGroup>
+    <!-- Keep the generated target constants, but compile this isolated variant as Player code. -->
+    <DefineConstants>$([System.String]::Copy('$(DefineConstants)').Replace(';UNITY_EDITOR;', ';').Replace(';UNITY_EDITOR_64;', ';').Replace(';UNITY_EDITOR_WIN;', ';'))</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Runtime partials must not depend on an Editor-regenerated IDE project file. -->
+    <Compile Remove="Assets\Scripts\Presentation\StrategicSandboxApp.Loadouts.cs;Assets\Scripts\Presentation\StrategicSandboxApp.Infrared.cs" />
+    <Compile Include="Assets\Scripts\Presentation\StrategicSandboxApp.Loadouts.cs;Assets\Scripts\Presentation\StrategicSandboxApp.Infrared.cs" />
+    <Reference Remove="Unity.InputSystem" />
+    <Reference Include="Unity.InputSystem">
+      <HintPath>$(UnityRuntimeInputSystemAssembly)</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(UnityRuntimeCoreAssembly)' != ''">
+    <Reference Update="StrategicAirDefenseSandboxCore">
+      <HintPath>$(UnityRuntimeCoreAssembly)</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,44 @@
+# Portable Unity source attributes. Keep this file free of repository-specific
+# filter/merge macros so Git can inspect the project without Git LFS installed.
+
+*.cs                    text eol=lf diff=csharp
+*.shader                text eol=lf
+*.cginc                 text eol=lf
+*.compute               text eol=lf
+*.hlsl                  text eol=lf
+*.asmdef                text eol=lf linguist-language=json
+*.asmref                text eol=lf linguist-language=json
+*.index                 text eol=lf linguist-language=json
+*.inputactions          text eol=lf linguist-language=json
+*.shadergraph           text eol=lf linguist-language=json
+*.shadersubgraph        text eol=lf linguist-language=json
+*.json                  text eol=lf linguist-language=json
+
+*.anim                  text eol=lf merge=unityyamlmerge
+*.asset                 text eol=lf merge=unityyamlmerge
+*.controller            text eol=lf merge=unityyamlmerge
+*.mat                   text eol=lf merge=unityyamlmerge
+*.meta                  text eol=lf merge=unityyamlmerge
+*.prefab                text eol=lf merge=unityyamlmerge
+*.preset                text eol=lf merge=unityyamlmerge
+*.spriteatlas           text eol=lf merge=unityyamlmerge
+*.terrainlayer          text eol=lf merge=unityyamlmerge
+*.unity                 text eol=lf merge=unityyamlmerge
+
+*.dll                   -text
+*.pdb                   -text
+*.exe                   -text
+*.png                   -text
+*.jpg                   -text
+*.jpeg                  -text
+*.gif                   -text
+*.wav                   -text
+*.mp3                   -text
+*.ogg                   -text
+*.mp4                   -text
+*.zip                   -text
+*.7z                    -text
+*.unitypackage          -text
+
+Assets/Plugins/**           linguist-generated
+Packages/packages-lock.json linguist-generated

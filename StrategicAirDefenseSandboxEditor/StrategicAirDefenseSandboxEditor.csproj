@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>StrategicAirDefenseAuthoringTool</AssemblyName>
+    <RootNamespace>StrategicAirDefenseSandboxEditor</RootNamespace>
+    <DefaultItemExcludes>$(DefaultItemExcludes);build/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StrategicAirDefenseSandboxCore\StrategicAirDefenseSandboxCore.csproj" />
+  </ItemGroup>
+</Project>

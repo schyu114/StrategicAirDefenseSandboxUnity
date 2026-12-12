@@ -1,3 +1,5 @@
+#nullable enable annotations
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,13 +15,17 @@ namespace StrategicAirDefenseSandbox.Unity
     {
         public sealed class SaveSlot
         {
-            public SaveSlot(string fullPath, string label, DateTime updatedAtLocal, long sizeBytes, bool isQuickSave)
+            public SaveSlot(string fullPath, string label, DateTime updatedAtLocal, long sizeBytes, bool isQuickSave,
+                int? version, string modeLabel, string compatibility)
             {
                 FullPath = fullPath;
                 Label = label;
                 UpdatedAtLocal = updatedAtLocal;
                 SizeBytes = sizeBytes;
                 IsQuickSave = isQuickSave;
+                Version = version;
+                ModeLabel = modeLabel;
+                Compatibility = compatibility;
             }
 
             /// <summary>仅供本地存档选择器回传；不会上传或发送到网络。</summary>
@@ -28,18 +34,33 @@ namespace StrategicAirDefenseSandbox.Unity
             public DateTime UpdatedAtLocal { get; }
             public long SizeBytes { get; }
             public bool IsQuickSave { get; }
+            public int? Version { get; }
+            public string ModeLabel { get; }
+            public string Compatibility { get; }
         }
 
         private static readonly JsonSerializerOptions Options = new JsonSerializerOptions { WriteIndented = true };
 
+        private static string? _testStorageRootOverride;
+
+        private static string StorageRoot
+        {
+            get { return string.IsNullOrWhiteSpace(_testStorageRootOverride) ? Application.persistentDataPath : _testStorageRootOverride; }
+        }
+
+        internal static void SetStorageRootForCommandLineTests(string? storageRoot)
+        {
+            _testStorageRootOverride = string.IsNullOrWhiteSpace(storageRoot) ? null : Path.GetFullPath(storageRoot);
+        }
+
         public static string DefaultPath
         {
-            get { return Path.Combine(Application.persistentDataPath, "last-battle.sadsave"); }
+            get { return Path.Combine(StorageRoot, "last-battle.sadsave"); }
         }
 
         public static string SaveDirectory
         {
-            get { return Path.Combine(Application.persistentDataPath, "saves"); }
+            get { return Path.Combine(StorageRoot, "saves"); }
         }
 
         public static bool Save(Core.SimulationWorld world, out string message)
@@ -57,9 +78,9 @@ namespace StrategicAirDefenseSandbox.Unity
             }
         }
 
-        public static bool Load(Core.SimulationWorld world, out string message)
+        public static bool Load(Core.SimulationWorld world, out string message, Core.TerrainMapLibrary? terrainMapLibrary = null)
         {
-            return LoadFromPath(world, DefaultPath, out message);
+            return LoadFromPath(world, DefaultPath, out message, terrainMapLibrary);
         }
 
         /// <summary>创建一个不可覆盖的本地命名存档，供战局间选择加载。</summary>
@@ -111,11 +132,12 @@ namespace StrategicAirDefenseSandbox.Unity
         }
 
         /// <summary>从用户明确指定的 .sadsave 或 JSON 路径读取，不限制为游戏自己的存档目录。</summary>
-        public static bool LoadFromExternalPath(Core.SimulationWorld world, string requestedPath, out string message)
+        public static bool LoadFromExternalPath(Core.SimulationWorld world, string requestedPath, out string message,
+            Core.TerrainMapLibrary? terrainMapLibrary = null)
         {
             if (!TryNormalizeExternalPath(requestedPath, out var fullPath, out message))
                 return false;
-            return LoadFromPath(world, fullPath, out message);
+            return LoadFromPath(world, fullPath, out message, terrainMapLibrary);
         }
 
         /// <summary>生成可直接编辑的默认导出位置；实际写入仍必须由用户触发。</summary>
@@ -123,35 +145,38 @@ namespace StrategicAirDefenseSandbox.Unity
         {
             var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             if (string.IsNullOrWhiteSpace(documents))
-                documents = Application.persistentDataPath;
+                documents = StorageRoot;
             return Path.Combine(documents, "战略防空沙盒-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".sadsave");
         }
 
         /// <summary>列出快速存档与命名存档；目录外的文件不会进入选择器。</summary>
-        public static IReadOnlyList<SaveSlot> ListSlots()
+        public static IReadOnlyList<SaveSlot> ListSlots(Core.SimulationContentCatalog? catalog = null)
         {
+            catalog ??= Core.SimulationContentCatalog.BuiltIn;
             var slots = new List<SaveSlot>();
-            AddSlotIfPresent(slots, DefaultPath, "快速存档", true);
+            AddSlotIfPresent(slots, DefaultPath, "快速存档", true, catalog);
             if (Directory.Exists(SaveDirectory))
             {
                 foreach (var path in Directory.EnumerateFiles(SaveDirectory, "*.sadsave", SearchOption.TopDirectoryOnly))
-                    AddSlotIfPresent(slots, path, Path.GetFileNameWithoutExtension(path), false);
+                    AddSlotIfPresent(slots, path, Path.GetFileNameWithoutExtension(path), false, catalog);
             }
             return slots.OrderByDescending(slot => slot.UpdatedAtLocal).ToArray();
         }
 
         /// <summary>从选择器列出的某一状态加载。路径被限制在游戏自己的本地存档目录内。</summary>
-        public static bool LoadSlot(Core.SimulationWorld world, string fullPath, out string message)
+        public static bool LoadSlot(Core.SimulationWorld world, string fullPath, out string message,
+            Core.TerrainMapLibrary? terrainMapLibrary = null)
         {
             if (!IsGameSavePath(fullPath))
             {
                 message = "加载失败：所选文件不在本地游戏存档目录中。";
                 return false;
             }
-            return LoadFromPath(world, fullPath, out message);
+            return LoadFromPath(world, fullPath, out message, terrainMapLibrary);
         }
 
-        private static bool LoadFromPath(Core.SimulationWorld world, string fullPath, out string message)
+        private static bool LoadFromPath(Core.SimulationWorld world, string fullPath, out string message,
+            Core.TerrainMapLibrary? terrainMapLibrary)
         {
             try
             {
@@ -166,7 +191,7 @@ namespace StrategicAirDefenseSandbox.Unity
                     message = "加载失败：存档为空。";
                     return false;
                 }
-                if (!world.ImportState(state, out var reason))
+                if (!world.ImportState(state, out var reason, terrainMapLibrary))
                 {
                     message = "加载失败：" + reason;
                     return false;
@@ -204,12 +229,45 @@ namespace StrategicAirDefenseSandbox.Unity
             }
         }
 
-        private static void AddSlotIfPresent(ICollection<SaveSlot> slots, string fullPath, string label, bool isQuickSave)
+        private static void AddSlotIfPresent(ICollection<SaveSlot> slots, string fullPath, string label, bool isQuickSave,
+            Core.SimulationContentCatalog catalog)
         {
             if (!File.Exists(fullPath))
                 return;
             var info = new FileInfo(fullPath);
-            slots.Add(new SaveSlot(info.FullName, label, info.LastWriteTime, info.Length, isQuickSave));
+            int? version = null;
+            var modeLabel = "模式不可读";
+            var compatibility = "存档内容尚未读取";
+            try
+            {
+                var state = JsonSerializer.Deserialize<Core.SavedGameState>(File.ReadAllText(info.FullName), Options);
+                if (state == null)
+                {
+                    compatibility = "损坏：内容为空";
+                }
+                else
+                {
+                    version = state.Version;
+                    if (Enum.IsDefined(typeof(Core.GameMode), state.Mode))
+                        modeLabel = state.Mode == Core.GameMode.Sandbox ? "沙盒" : "自由对抗";
+
+                    var currentVersion = Core.SavedGameState.CurrentVersion;
+                    if (state.Version < 1 || state.Version > currentVersion)
+                        compatibility = $"不兼容：不支持版本 v{state.Version}（当前 v{currentVersion}）";
+                    else if (state.Version >= 24 && !catalog.MatchesSavedContent(state.CatalogContentFingerprint, state.EnabledContentMods))
+                        compatibility = "不兼容：资料目录或启用模组版本指纹不匹配";
+                    else if (state.Version < 24 && catalog.EnabledMods.Count > 0)
+                        compatibility = "不兼容：旧存档没有模组内容指纹";
+                    else
+                        compatibility = $"版本 v{state.Version} 可读；加载时校验实体、目录与引用";
+                }
+            }
+            catch (Exception exception)
+            {
+                compatibility = "损坏或无法读取：" + exception.Message;
+            }
+            slots.Add(new SaveSlot(info.FullName, label, info.LastWriteTime, info.Length, isQuickSave,
+                version, modeLabel, compatibility));
         }
 
         private static string SanitizeSlotName(string requestedName)
@@ -269,7 +327,8 @@ namespace StrategicAirDefenseSandbox.Unity
         }
 
         /// <summary>用于自动回归：在内存中完成一次 JSON 存档往返，不触碰用户的正式存档。</summary>
-        public static bool VerifyRoundTrip(Core.SimulationWorld source, out string message)
+        public static bool VerifyRoundTrip(Core.SimulationWorld source, out string message,
+            Core.TerrainMapLibrary? terrainMapLibrary = null)
         {
             try
             {
@@ -280,8 +339,8 @@ namespace StrategicAirDefenseSandbox.Unity
                     message = "往返测试得到空状态。";
                     return false;
                 }
-                var restored = new Core.SimulationWorld(7919);
-                if (!restored.ImportState(state, out var reason))
+                var restored = new Core.SimulationWorld(7919, source.Catalog);
+                if (!restored.ImportState(state, out var reason, terrainMapLibrary))
                 {
                     message = "往返测试导入失败：" + reason;
                     return false;
@@ -305,6 +364,8 @@ namespace StrategicAirDefenseSandbox.Unity
         public static bool VerifyNamedSlotRoundTrip(Core.SimulationWorld source, out string message)
         {
             var testPath = string.Empty;
+            var incompatiblePath = string.Empty;
+            var corruptedPath = string.Empty;
             try
             {
                 if (!SaveNamed(source, "__selftest-" + Guid.NewGuid().ToString("N"), out testPath, out var saveMessage))
@@ -327,6 +388,36 @@ namespace StrategicAirDefenseSandbox.Unity
                     message = "命名存档没有出现在可选列表中。";
                     return false;
                 }
+                var expectedState = source.ExportState();
+                var expectedMode = expectedState.Mode == Core.GameMode.Sandbox ? "沙盒" : "自由对抗";
+                if (selectedSlot.Version != expectedState.Version || selectedSlot.ModeLabel != expectedMode
+                    || !selectedSlot.Compatibility.Contains("加载时校验实体、目录与引用", StringComparison.Ordinal))
+                {
+                    message = $"命名存档元数据不符：期望版本 v{expectedState.Version}、模式 {expectedMode}、兼容性摘要包含“加载时校验实体、目录与引用”；实际版本 v{selectedSlot.Version?.ToString() ?? "?"}、模式 {selectedSlot.ModeLabel}、兼容性摘要“{selectedSlot.Compatibility}”。";
+                    return false;
+                }
+
+                Directory.CreateDirectory(SaveDirectory);
+                var testStem = "__selftest-metadata-" + Guid.NewGuid().ToString("N");
+                incompatiblePath = Path.Combine(SaveDirectory, testStem + "-future.sadsave");
+                corruptedPath = Path.Combine(SaveDirectory, testStem + "-corrupt.sadsave");
+                var futureState = new Core.SavedGameState { Version = expectedState.Version + 1 };
+                File.WriteAllText(incompatiblePath, JsonSerializer.Serialize(futureState, Options));
+                File.WriteAllText(corruptedPath, "{");
+                var incompatibleFileName = Path.GetFileName(incompatiblePath);
+                var corruptedFileName = Path.GetFileName(corruptedPath);
+                var futureSlot = ListSlots().FirstOrDefault(slot => string.Equals(Path.GetFileName(slot.FullPath), incompatibleFileName, StringComparison.OrdinalIgnoreCase));
+                var corruptedSlot = ListSlots().FirstOrDefault(slot => string.Equals(Path.GetFileName(slot.FullPath), corruptedFileName, StringComparison.OrdinalIgnoreCase));
+                if (futureSlot == null || futureSlot.Version != futureState.Version || !futureSlot.Compatibility.StartsWith("不兼容：", StringComparison.Ordinal)
+                    || corruptedSlot == null || !corruptedSlot.Compatibility.StartsWith("损坏或无法读取：", StringComparison.Ordinal))
+                {
+                    var enumeratedTestFiles = Directory.Exists(SaveDirectory)
+                        ? string.Join(",", Directory.EnumerateFiles(SaveDirectory, "*selftest-metadata*", SearchOption.TopDirectoryOnly).Select(Path.GetFileName))
+                        : "save-directory-missing";
+                    message = $"存档选择器元数据不符：目录文件={enumeratedTestFiles}；未来文件存在={File.Exists(incompatiblePath)} v{futureState.Version} 实际={futureSlot?.Version?.ToString() ?? "missing"}/{futureSlot?.Compatibility ?? "missing"}；损坏文件存在={File.Exists(corruptedPath)} 实际={corruptedSlot?.Compatibility ?? "missing"}。";
+                    return false;
+                }
+
                 var restored = new Core.SimulationWorld(7919);
                 if (!LoadSlot(restored, selectedSlot.FullPath, out var loadMessage))
                 {
@@ -338,7 +429,7 @@ namespace StrategicAirDefenseSandbox.Unity
                     message = "命名存档读取后的单位或预置弹道导弹数量不一致。";
                     return false;
                 }
-                message = "命名存档创建、选择与读取通过。";
+                message = "命名存档创建、选择与读取通过；列表显示模式、版本兼容性，并区分未来版本与损坏 JSON。";
                 return true;
             }
             catch (Exception exception)
@@ -350,6 +441,10 @@ namespace StrategicAirDefenseSandbox.Unity
             {
                 if (!string.IsNullOrEmpty(testPath) && IsGameSavePath(testPath) && File.Exists(testPath))
                     File.Delete(testPath);
+                if (!string.IsNullOrEmpty(incompatiblePath) && IsGameSavePath(incompatiblePath) && File.Exists(incompatiblePath))
+                    File.Delete(incompatiblePath);
+                if (!string.IsNullOrEmpty(corruptedPath) && IsGameSavePath(corruptedPath) && File.Exists(corruptedPath))
+                    File.Delete(corruptedPath);
             }
         }
 
